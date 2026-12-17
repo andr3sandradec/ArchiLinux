@@ -65,32 +65,34 @@ def get_default_ws_name_for_output(output: str | None) -> str:
 
 
 def restore_window_id(win_id: int, target_ws: dict, min_ws: dict):
-    """Restore ONLY win_id back to its workspace on the same monitor without touching the other monitor."""
+    """Restore ONLY win_id back to its workspace on the same monitor and ALWAYS raise it on top."""
     win_id_str = str(win_id)
     min_output = min_ws.get("output")
     target_name = target_ws.get("name")
     target_output = target_ws.get("output") or min_output
 
-    # Keep restoration on the same monitor as min_ws whenever possible so the other screen is never disturbed
-    if target_name and target_name not in MIN_WS_NAMES and target_output == min_output:
-        niri_action(
-            "move-window-to-workspace",
-            "--window-id",
-            win_id_str,
-            "--focus",
-            "true",
-            target_name,
-        )
-    else:
-        fallback_name = get_default_ws_name_for_output(min_output)
-        niri_action(
-            "move-window-to-workspace",
-            "--window-id",
-            win_id_str,
-            "--focus",
-            "true",
-            fallback_name,
-        )
+    dest = (
+        target_name
+        if (target_name and target_name not in MIN_WS_NAMES and target_output == min_output)
+        else get_default_ws_name_for_output(min_output)
+    )
+
+    niri_action(
+        "move-window-to-workspace",
+        "--window-id",
+        win_id_str,
+        "--focus",
+        "true",
+        dest,
+    )
+    # Explicitly focus & raise the restored window ON TOP of any existing floating windows!
+    niri_action("focus-window", "--id", win_id_str)
+
+    def _refocus_on_top():
+        time.sleep(0.08)
+        niri_action("focus-window", "--id", win_id_str)
+
+    threading.Thread(target=_refocus_on_top, daemon=True).start()
 
     origins = load_json_file(ORIGIN_FILE)
     if win_id_str in origins:
@@ -264,10 +266,39 @@ def run_daemon():
 
         workspaces: dict[int, dict] = {}
         windows: dict[int, dict] = {}
+        known_win_ids: set[int] = set()
         focused_win_id: int | None = None
         last_normal_by_output: dict[str, dict] = {}
         last_restore_at: float = 0.0
         recent_float_fix: dict[int, float] = {}
+
+        def bring_window_to_front(w: dict):
+            """Force a window (whether newly opened or urgent) onto its normal workspace, floating, and ON TOP."""
+            wid = w["id"]
+            wid_str = str(wid)
+            title = (w.get("title") or "").lower()
+            if "notificationtoasts_" in title:
+                return
+            ws = workspaces.get(w.get("workspace_id"))
+            if ws and ws.get("name") in MIN_WS_NAMES:
+                out = ws.get("output") or "HDMI-A-2"
+                origins = load_json_file(ORIGIN_FILE)
+                origin = origins.get(wid_str)
+                target_ws = (
+                    origin
+                    or last_normal_by_output.get(out)
+                    or {"name": get_default_ws_name_for_output(out), "output": out, "idx": 1}
+                )
+                restore_window_id(wid, target_ws, ws)
+            else:
+                niri_action("focus-window", "--id", wid_str)
+
+                def _ensure_top():
+                    time.sleep(0.08)
+                    niri_action("focus-window", "--id", wid_str)
+
+                threading.Thread(target=_ensure_top, daemon=True).start()
+            ensure_floating(w)
 
         def is_game_or_fullscreen(w: dict) -> bool:
             wid_str = str(w.get("id", ""))
@@ -401,6 +432,7 @@ def run_daemon():
 
             elif "WindowsChanged" in ev:
                 windows = {w["id"]: w for w in ev["WindowsChanged"]["windows"]}
+                known_win_ids = set(windows.keys())
                 focused_win_id = next(
                     (w["id"] for w in windows.values() if w.get("is_focused")), None
                 )
@@ -410,17 +442,32 @@ def run_daemon():
 
             elif "WindowOpenedOrChanged" in ev:
                 w = ev["WindowOpenedOrChanged"]["window"]
-                windows[w["id"]] = w
+                wid = w["id"]
+                is_brand_new = wid not in known_win_ids
+                prev_urgent = windows.get(wid, {}).get("is_urgent", False)
+                known_win_ids.add(wid)
+                windows[wid] = w
                 if w.get("is_focused"):
-                    focused_win_id = w["id"]
-                elif focused_win_id == w["id"]:
+                    focused_win_id = wid
+                elif focused_win_id == wid:
                     focused_win_id = None
-                ensure_floating(w)
+                if is_brand_new or (w.get("is_urgent") and not prev_urgent):
+                    bring_window_to_front(w)
+                else:
+                    ensure_floating(w)
                 maybe_restore()
+
+            elif "WindowUrgencyChanged" in ev:
+                info = ev["WindowUrgencyChanged"]
+                wid = info.get("id")
+                if info.get("urgent") and wid in windows:
+                    windows[wid]["is_urgent"] = True
+                    bring_window_to_front(windows[wid])
 
             elif "WindowClosed" in ev:
                 wid = ev["WindowClosed"]["id"]
                 windows.pop(wid, None)
+                known_win_ids.discard(wid)
                 if focused_win_id == wid:
                     focused_win_id = None
                 fs_map = load_json_file(FULLSCREEN_FILE)
