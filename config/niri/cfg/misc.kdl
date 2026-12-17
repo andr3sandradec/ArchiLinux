@@ -1,0 +1,58 @@
+    // prefer-no-csd
+    screenshot-path null
+
+    environment {
+        ELECTRON_OZONE_PLATFORM_HINT "auto"
+        QT_QPA_PLATFORM "wayland"
+        QT_QPA_PLATFORMTHEME "gtk3"
+        // QT_WAYLAND_DISABLE_WINDOWDECORATION "1"
+        XDG_CURRENT_DESKTOP "niri"
+        XDG_SESSION_TYPE "wayland"
+    }
+
+    cursor {
+        xcursor-theme "capitaine-cursors"
+        xcursor-size 24
+    }
+
+    blur {
+        passes 2        // more passes = stronger blur (default: 3)
+        offset 3.0      // sample distance per pass (default: 3.0)
+        noise 0.03      // grain overlay (default: 0.02)
+        saturation 1.0  // color saturation boost (default: 1.5)
+    }
+
+    debug {
+        // Allows notification actions and window activation from Noctalia.
+        honor-xdg-activation-with-invalid-serial
+    }
+
+    hotkey-overlay {
+       skip-at-startup
+    }
+
+    recent-windows {
+        debounce-ms 300
+        open-delay-ms 0
+
+        highlight {
+            active-color "#dc143cff"
+            urgent-color "#ff2e4cff"
+            padding 24
+            corner-radius 16
+        }
+
+        previews {
+            max-height 480
+            max-scale 0.5
+        }
+
+        binds {
+            Alt+Tab         { next-window; }
+            Alt+Shift+Tab   { previous-window; }
+            Alt+bar         { next-window filter="app-id"; }
+            Alt+Shift+bar   { previous-window filter="app-id"; }
+            Alt+grave       { next-window filter="app-id"; }
+            Alt+Shift+grave { previous-window filter="app-id"; }
+        }
+    }

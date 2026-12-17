@@ -1,0 +1,2 @@
+SUBSYSTEM=="block", ENV{ID_BUS}=="usb", ENV{ID_FS_USAGE}=="filesystem", ENV{ID_FS_LABEL}!="", ENV{UDISKS_NAME}="USB - $env{ID_FS_LABEL}"
+SUBSYSTEM=="block", ENV{ID_BUS}=="usb", ENV{ID_FS_USAGE}=="filesystem", ENV{ID_FS_LABEL}=="", ENV{UDISKS_NAME}="USB"

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Configuración
+GenericName=Configuración del sistema
+Comment=Panel de configuración general estilo Windows para CachyOS + Niri
+Exec=python3 /home/andresa/.config/niri/scripts/settings_app.py
+Icon=preferences-system
+Categories=Settings;System;
+Keywords=configuracion;settings;sistema;bluetooth;pantalla;github;
+Terminal=false
+StartupWMClass=local.niri.WinSettings

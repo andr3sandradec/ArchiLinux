@@ -1,0 +1,32 @@
+// Monitor izquierdo: LG UltraGear (conectado en HDMI-A-2)
+output "HDMI-A-2" {
+    mode "1920x1080@60.000"
+    scale 1
+    position x=0 y=0
+    focus-at-startup
+}
+
+// Monitor derecho: Samsung (conectado en HDMI-A-1, más bajo, 100 Hz, escala igualada al LG)
+output "HDMI-A-1" {
+    mode "1920x1080@99.933"
+    scale 1.11
+    position x=1920 y=295
+}
+
+// Cada monitor tiene su propio espacio principal y su propio espacio minimizado
+// Así minimizar/restaurar en una pantalla NUNCA afecta a la otra pantalla ni a su barra.
+workspace "main" {
+    open-on-output "HDMI-A-2"
+}
+
+workspace "minimized-lg" {
+    open-on-output "HDMI-A-2"
+}
+
+workspace "side" {
+    open-on-output "HDMI-A-1"
+}
+
+workspace "minimized-side" {
+    open-on-output "HDMI-A-1"
+}

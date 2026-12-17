@@ -1,0 +1,7 @@
+github-desktop-bin
+linux-wallpaperengine-git
+sdx
+tclkit
+ucl
+visual-studio-code-bin
+xampp

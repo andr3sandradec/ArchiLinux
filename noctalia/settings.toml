@@ -1,0 +1,266 @@
+config_version = 20
+
+[bar.default]
+background_opacity = 0.7099999841302633
+center = [ "taskbar" ]
+color = "error"
+contact_shadow = true
+enabled = true
+end = [ "tray", "notifications", "clipboard", "network", "bluetooth", "volume", "brightness", "clock", "control-center" ]
+layer = "top"
+margin_edge = 0
+margin_ends = 0
+position = "bottom"
+radius = 0
+reserve_space = true
+scale = 1.0500000081956387
+start = [ "session", "launcher", "wallpaper" ]
+thickness = 48
+
+[desktop_widgets]
+schema_version = 2
+widget_order = [
+    "desktop-widget-0000000000000001",
+    "desktop-widget-0000000000000002",
+    "desktop-widget-0000000000000004",
+    "desktop-widget-0000000000000005",
+    "desktop-widget-0000000000000006",
+    "desktop-widget-0000000000000007",
+    "desktop-widget-0000000000000008"
+]
+
+    [desktop_widgets.grid]
+    cell_size = 22
+    major_interval = 4
+    visible = true
+
+    [desktop_widgets.widget.desktop-widget-0000000000000001]
+    box_height = 96.0
+    box_width = 192.0
+    cx = 720.0
+    cy = 126.0
+    output = "HDMI-A-2"
+    placement_height = 1080.0
+    placement_width = 1920.0
+    rotation = 0.0
+    type = "sysmon"
+
+        [desktop_widgets.widget.desktop-widget-0000000000000001.settings]
+        stat = "cpu_usage"
+        stat2 = "cpu_temp"
+
+    [desktop_widgets.widget.desktop-widget-0000000000000002]
+    box_height = 128.0
+    box_width = 256.0
+    cx = 962.0
+    cy = 126.0
+    output = "HDMI-A-2"
+    placement_height = 1080.0
+    placement_width = 1920.0
+    rotation = 0.0
+    type = "audio_visualizer"
+
+        [desktop_widgets.widget.desktop-widget-0000000000000002.settings]
+        bands = 32
+        show_when_idle = true
+
+    [desktop_widgets.widget.desktop-widget-0000000000000004]
+    box_height = 0.0
+    box_width = 0.0
+    cx = 1784.0
+    cy = 950.0
+    output = "HDMI-A-2"
+    placement_height = 1080.0
+    placement_width = 1920.0
+    rotation = 0.0
+    type = "volume"
+
+    [desktop_widgets.widget.desktop-widget-0000000000000005]
+    box_height = 96.0
+    box_width = 192.0
+    cx = 1200.0
+    cy = 128.0
+    output = "HDMI-A-2"
+    placement_height = 1080.0
+    placement_width = 1920.0
+    rotation = 0.0
+    type = "clock"
+
+    [desktop_widgets.widget.desktop-widget-0000000000000006]
+    box_height = 286.0
+    box_width = 418.0
+    cx = 225.0
+    cy = 861.0
+    output = "HDMI-A-2"
+    placement_height = 1080.0
+    placement_width = 1920.0
+    rotation = 0.0
+    type = "calendar"
+
+    [desktop_widgets.widget.desktop-widget-0000000000000007]
+    box_height = 336.0
+    box_width = 592.0
+    cx = 1418.0
+    cy = 735.0
+    output = "HDMI-A-1"
+    placement_height = 974.0
+    placement_width = 1732.0
+    rotation = 0.0
+    type = "tranzem/media-lyrics:desktop"
+
+        [desktop_widgets.widget.desktop-widget-0000000000000007.settings]
+        active_color = "#dc143c"
+        background = true
+        background_opacity = 0.78
+        background_radius = 18.0
+        color = "#ffffff"
+        cover_bleed = true
+        font_size = 18
+        shadow = true
+        word_sweep = true
+
+    [desktop_widgets.widget.desktop-widget-0000000000000008]
+    box_height = 256.0
+    box_width = 272.0
+    cx = 1546.0
+    cy = 703.0
+    output = "HDMI-A-1"
+    placement_height = 974.0
+    placement_width = 1732.0
+    rotation = 0.0
+    type = "fancy_audio_visualizer"
+
+        [desktop_widgets.widget.desktop-widget-0000000000000008.settings]
+        background = false
+
+[dock]
+active_scale = 1.3000000193715096
+background_opacity = 0.549999987706542
+border = "surface_container_low"
+cross_axis_padding = 0
+enabled = false
+icon_shadow = true
+icon_size = 38
+inactive_opacity = 0.40999999083578587
+inactive_scale = 0.800000011920929
+item_spacing = 0
+launcher_icon = "hand-love-you"
+launcher_position = "start"
+main_axis_padding = 62
+margin_edge = 4
+pinned = [ "antigravity", "com.heroicgameslauncher.hgl", "steam", "com.microsoft.Edge", "spotify-launcher" ]
+radius = 0
+show_dots = true
+
+[lockscreen_widgets]
+enabled = false
+schema_version = 2
+widget_order = [ "lockscreen-login-box@HDMI-A-2", "lockscreen-login-box@HDMI-A-1" ]
+
+    [lockscreen_widgets.grid]
+    cell_size = 16
+    major_interval = 4
+    visible = true
+
+    [lockscreen_widgets.widget."lockscreen-login-box@HDMI-A-1"]
+    box_height = 196.0
+    box_width = 810.0
+    cx = 866.0
+    cy = 809.8629760742188
+    output = "HDMI-A-1"
+    placement_height = 974.0
+    placement_width = 1732.0
+    rotation = 0.0
+    type = "login_box"
+
+        [lockscreen_widgets.widget."lockscreen-login-box@HDMI-A-1".settings]
+        background_color = "surface_container"
+        background_opacity = 0.88
+        background_radius = 12.0
+        center_password_text = false
+        input_opacity = 1.0
+        input_radius = 6.0
+        layout = "regular"
+        show_caps_lock = true
+        show_keyboard_layout = true
+        show_login_button = true
+        show_media = true
+        show_media_controls = true
+        show_password_reveal = true
+        show_session_buttons = true
+        show_unlock_hint = true
+        show_weather = true
+
+    [lockscreen_widgets.widget."lockscreen-login-box@HDMI-A-2"]
+    box_height = 196.0
+    box_width = 810.0
+    cx = 960.0
+    cy = 898.0000610351562
+    output = "HDMI-A-2"
+    placement_height = 1080.0
+    placement_width = 1920.0
+    rotation = 0.0
+    type = "login_box"
+
+        [lockscreen_widgets.widget."lockscreen-login-box@HDMI-A-2".settings]
+        background_color = "surface_container"
+        background_opacity = 0.88
+        background_radius = 12.0
+        center_password_text = false
+        input_opacity = 1.0
+        input_radius = 6.0
+        layout = "regular"
+        show_caps_lock = true
+        show_keyboard_layout = true
+        show_login_button = true
+        show_media = true
+        show_media_controls = true
+        show_password_reveal = true
+        show_session_buttons = true
+        show_unlock_hint = true
+        show_weather = true
+
+[notification]
+enable_daemon = false
+
+[plugin_settings."tranzem/media-lyrics"]
+overlay_anchor = "top"
+overlay_enabled = true
+overlay_lines = 1
+panel-compact_layer = "top"
+panel-large_layer = "top"
+panel-mini_position = "top_center"
+panel_placement = "attached"
+panel_position = "top_center"
+
+[plugins]
+enabled = [ "tranzem/media-lyrics" ]
+
+[shell]
+screen_time_colorize_icons = true
+screen_time_enabled = true
+
+    [shell.launcher]
+    pinned = [ "steam" ]
+
+[theme]
+builtin = "Ayu"
+community_palette = "Occult Umbral"
+mode = "dark"
+source = "community"
+wallpaper_scheme = "m3-content"
+
+[widget.taskbar]
+group_by_workspace = false
+icon_scale = 1.35
+item_spacing = 6
+pinned = [
+    "antigravity",
+    "com.heroicgameslauncher.hgl",
+    "steam",
+    "com.microsoft.Edge",
+    "spotify-launcher",
+    "org.gnome.Nautilus"
+]
+pinned_opacity = 0.75
+type = "taskbar"
