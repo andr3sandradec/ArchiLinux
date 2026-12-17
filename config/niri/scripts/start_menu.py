@@ -75,6 +75,7 @@ DESKTOP_DIR = os.path.expanduser("~/Escritorio")
 SCRIPTS_DIR = os.path.expanduser("~/.config/niri/scripts")
 SETTINGS_APP = os.path.join(SCRIPTS_DIR, "settings_app.py")
 GITHUB_HUB = os.path.join(SCRIPTS_DIR, "github_hub.py")
+LAUNCH_SPINNER = os.path.join(SCRIPTS_DIR, "launch_spinner.py")
 MENU_W = 660
 MENU_H = 600
 
@@ -316,6 +317,7 @@ def remove_from_desktop(item: dict):
 
 
 def launch_app(item: dict):
+    subprocess.Popen(["python3", LAUNCH_SPINNER, item.get("name", "aplicación")], start_new_session=True)
     if item["app_info"] is not None:
         try:
             item["app_info"].launch([], None)

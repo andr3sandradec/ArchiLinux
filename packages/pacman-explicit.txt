@@ -46,6 +46,10 @@ chwd
 cmake
 cpupower
 cryptsetup
+cups
+cups-browsed
+cups-filters
+cups-pdf
 dbeaver
 device-mapper
 diffutils
@@ -79,10 +83,12 @@ gst-plugin-pipewire
 gst-plugins-bad
 gst-plugins-ugly
 gtk4-layer-shell
+gutenprint
 hdparm
 hwdetect
 hwinfo
 inetutils
+ipp-usb
 iwd
 jdk21-openjdk
 jfsutils
@@ -190,7 +196,10 @@ sof-firmware
 spotify-launcher
 sudo
 sysfsutils
+system-config-printer
+systemd-boot-cachyos-signed
 texinfo
+tpm2-tools
 ttf-bitstream-vera
 ttf-dejavu
 ttf-liberation

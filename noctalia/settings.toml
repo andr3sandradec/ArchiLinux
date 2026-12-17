@@ -6,7 +6,7 @@ center = [ "hand_menu", "taskbar" ]
 color = "error"
 contact_shadow = true
 enabled = true
-end = [ "tray", "screenshot_btn", "network", "volume", "control-center", "clock", "notifications" ]
+end = [ "tray", "screenshot_btn", "network", "bluetooth", "volume", "control-center", "clock", "notifications" ]
 layer = "top"
 margin_edge = 0
 margin_ends = 0
@@ -15,7 +15,7 @@ radius = 0
 reserve_space = true
 scale = 1.0500000081956387
 start = [ "session", "launcher", "wallpaper" ]
-thickness = 48
+thickness = 52
 
 [desktop_widgets]
 schema_version = 2
@@ -251,9 +251,10 @@ source = "community"
 wallpaper_scheme = "m3-content"
 
 [widget.taskbar]
+active_indicator_color = "error"
 group_by_workspace = false
-icon_scale = 1.35
-item_spacing = 6
+icon_scale = 1.65
+item_spacing = 8
 pinned = [
     "antigravity",
     "com.heroicgameslauncher.hgl",
@@ -262,8 +263,22 @@ pinned = [
     "spotify-launcher",
     "org.gnome.Nautilus"
 ]
-pinned_opacity = 0.75
+pinned_opacity = 0.35
+prefer_symbolic_icons = false
+show_active_indicator = true
 type = "taskbar"
+
+[widget.network]
+display_mode = "icon_only"
+type = "network"
+
+[widget.bluetooth]
+display_mode = "icon_only"
+type = "bluetooth"
+
+[widget.volume]
+display_mode = "icon_only"
+type = "volume"
 
 [widget.hand_menu]
 icon = "hand-love-you"

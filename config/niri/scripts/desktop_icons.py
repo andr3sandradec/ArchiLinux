@@ -51,6 +51,7 @@ APP_TO_DESKTOP = os.path.expanduser("~/.config/niri/scripts/app_to_desktop.py")
 NOTIF_CUSTOMIZER = os.path.expanduser("~/.config/niri/scripts/notif_customizer.py")
 SETTINGS_APP = os.path.expanduser("~/.config/niri/scripts/settings_app.py")
 GITHUB_HUB = os.path.expanduser("~/.config/niri/scripts/github_hub.py")
+LAUNCH_SPINNER = os.path.expanduser("~/.config/niri/scripts/launch_spinner.py")
 SYNC_GITHUB = os.path.expanduser("~/.config/niri/scripts/sync_github.sh")
 NOCTALIA_SETTINGS = os.path.expanduser("~/.local/state/noctalia/settings.toml")
 DISPLAY_KDL = os.path.expanduser("~/.config/niri/cfg/display.kdl")
@@ -335,6 +336,8 @@ def find_target_monitor():
 
 
 def launch_item(path: str, app_info):
+    disp = read_desktop_display_name(path)
+    subprocess.Popen(["python3", LAUNCH_SPINNER, disp], start_new_session=True)
     if app_info is not None:
         try:
             app_info.launch([], None)

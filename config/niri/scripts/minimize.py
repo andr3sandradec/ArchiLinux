@@ -6,6 +6,7 @@ import os
 import re
 import subprocess
 import sys
+import threading
 import time
 
 MIN_WS_BY_OUTPUT = {
@@ -275,15 +276,22 @@ def run_daemon():
             app_id = (w.get("app_id") or "").lower()
             if app_id.startswith("steam_app_") or app_id == "gamescope":
                 return True
+            ws = workspaces.get(w.get("workspace_id"))
+            output = (ws.get("output") if ws else "") or "HDMI-A-2"
             layout = w.get("layout") or {}
-            # Check BOTH tile_size and window_size so an app transitioning into fullscreen is never blocked
+            # Check BOTH tile_size and window_size strictly against THAT monitor's full height
+            # LG HDMI-A-2: 1920x1080 (maximized = 1920x1032, fullscreen >= 1910x1068)
+            # Samsung HDMI-A-1 (1.11x): ~1730x973 (maximized = ~1730x925, fullscreen >= 1715x962)
             for key in ("tile_size", "window_size"):
                 size = layout.get(key) or [0, 0]
-                if len(size) >= 2 and (
-                    (size[0] >= 1910 and size[1] >= 1065)
-                    or (size[0] >= 1720 and size[1] >= 960)
-                ):
-                    return True
+                if len(size) < 2:
+                    continue
+                if output == "HDMI-A-1":
+                    if size[0] >= 1715 and size[1] >= 962:
+                        return True
+                else:
+                    if size[0] >= 1910 and size[1] >= 1068:
+                        return True
             return False
 
         def ensure_floating(w: dict):
@@ -293,23 +301,28 @@ def run_daemon():
                 return
             wid = w["id"]
             now = time.monotonic()
-            if now - recent_float_fix.get(wid, 0.0) < 1.5:
+            if now - recent_float_fix.get(wid, 0.0) < 1.2:
                 return
             recent_float_fix[wid] = now
-            # Brief pause + live re-check so app-initiated fullscreen (F11 / Spotify / YouTube) finishes cleanly
-            time.sleep(0.18)
-            try:
-                live_wins = niri_json("windows")
-                live_w = next((lw for lw in live_wins if lw.get("id") == wid), None)
-            except Exception:
-                return
-            if not live_w or live_w.get("is_floating", True) or is_game_or_fullscreen(live_w):
-                return
-            wid_str = str(wid)
-            niri_action("move-window-to-floating", "--id", wid_str)
-            niri_action("set-window-width", "--id", wid_str, "100%")
-            niri_action("set-window-height", "--id", wid_str, "100%")
-            niri_action("move-floating-window", "--id", wid_str, "-x", "0", "-y", "0")
+
+            def _do_float():
+                # Brief pause + live re-check so app-initiated fullscreen (F11 / Spotify / YouTube) finishes cleanly
+                time.sleep(0.18)
+                try:
+                    live_wins = niri_json("windows")
+                    live_w = next((lw for lw in live_wins if lw.get("id") == wid), None)
+                except Exception:
+                    return
+                if not live_w or live_w.get("is_floating", True) or is_game_or_fullscreen(live_w):
+                    return
+                wid_str = str(wid)
+                niri_action("move-window-to-floating", "--id", wid_str)
+                niri_action("set-window-width", "--id", wid_str, "100%")
+                niri_action("set-window-height", "--id", wid_str, "100%")
+                niri_action("move-floating-window", "--id", wid_str, "-x", "0", "-y", "0")
+                niri_action("focus-window", "--id", wid_str)
+
+            threading.Thread(target=_do_float, daemon=True).start()
 
         def maybe_restore():
             nonlocal last_restore_at
@@ -417,6 +430,8 @@ def run_daemon():
 
             elif "WindowFocusChanged" in ev:
                 focused_win_id = ev["WindowFocusChanged"].get("id")
+                if focused_win_id is not None and focused_win_id in windows:
+                    ensure_floating(windows[focused_win_id])
                 maybe_restore()
 
         proc.wait()
