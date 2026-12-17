@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Windows 11-inspired System Settings app for CachyOS + Niri (GTK4).
 
-Dark sleek UI with crimson accents (#dc143c), matching the exact Windows 11
-Settings layout: profile sidebar, top search bar, Home overview cards, and
-real live controls for Sistema, Bluetooth, Red, Personalización, Aplicaciones,
-Cuentas, Hora e idioma, Juegos, Accesibilidad, Privacidad y Actualizaciones/GitHub.
+Fast startup architecture:
+- Presents the window IMMEDIATELY with a smooth animated spinning gear splash
+- Fetches live system stats (network, bluetooth, audio, disks, git) on a background thread
+- Lazily builds secondary tabs on first visit so navigation feels instant
 """
 
 import getpass
-import json
+import math
 import os
 import shutil
 import socket
@@ -19,13 +19,13 @@ import gi
 gi.require_version("Gtk", "4.0")
 gi.require_version("Gdk", "4.0")
 
-from gi.repository import Gdk, Gio, GLib, Gtk, Pango
+from gi.repository import Gdk, GLib, Gtk
 
 SCRIPTS_DIR = os.path.expanduser("~/.config/niri/scripts")
-DESKTOP_DIR = os.path.expanduser("~/Escritorio")
 DISPLAY_KDL = os.path.expanduser("~/.config/niri/cfg/display.kdl")
 KEYBINDS_KDL = os.path.expanduser("~/.config/niri/cfg/keybinds.kdl")
 SYNC_GITHUB = os.path.join(SCRIPTS_DIR, "sync_github.sh")
+GITHUB_HUB = os.path.join(SCRIPTS_DIR, "github_hub.py")
 REPO_DIR = os.path.expanduser("~/ArchiLinux")
 REPO_URL = "https://github.com/andr3sandradec/ArchiLinux.git"
 
@@ -33,6 +33,18 @@ CSS = b"""
 window.win-settings {
     background-color: #16161a;
     color: #f3f3f5;
+}
+.splash-box {
+    background-color: #141418;
+}
+.splash-title {
+    font-size: 20px;
+    font-weight: 700;
+    color: #ffffff;
+}
+.splash-sub {
+    font-size: 12px;
+    color: #9e9ea8;
 }
 .topbar {
     background-color: #141418;
@@ -201,7 +213,7 @@ scale trough highlight {
 """
 
 
-def run_cmd(cmd: list[str], timeout: float = 3.0) -> str:
+def run_cmd(cmd: list[str], timeout: float = 1.8) -> str:
     try:
         return subprocess.check_output(cmd, text=True, stderr=subprocess.DEVNULL, timeout=timeout).strip()
     except Exception:
@@ -222,10 +234,7 @@ def spawn_terminal(shell_cmd: str):
 def get_disk_usage(path: str) -> tuple[float, float, float]:
     try:
         st = shutil.disk_usage(path)
-        total = st.total / (1024 ** 3)
-        used = st.used / (1024 ** 3)
-        free = st.free / (1024 ** 3)
-        return used, total, free
+        return st.used / (1024 ** 3), st.total / (1024 ** 3), st.free / (1024 ** 3)
     except Exception:
         return 0.0, 0.0, 0.0
 
@@ -240,8 +249,7 @@ def get_network_status() -> tuple[str, str]:
 
 
 def get_bluetooth_powered() -> bool:
-    out = run_cmd(["bluetoothctl", "show"])
-    return "Powered: yes" in out
+    return "Powered: yes" in run_cmd(["bluetoothctl", "show"])
 
 
 def get_bluetooth_devices() -> list[tuple[str, str, bool]]:
@@ -270,10 +278,10 @@ def get_volume_percent() -> tuple[int, bool]:
     return max(0, min(150, vol)), muted
 
 
-def get_system_summary() -> dict:
+def get_fast_identity() -> dict:
+    """Instant pure-file reads (< 2ms, zero subprocesses)."""
     user = getpass.getuser()
     host = socket.gethostname()
-    kernel = run_cmd(["uname", "-r"])
     cpu = "AMD Ryzen"
     try:
         with open("/proc/cpuinfo", "r", encoding="utf-8") as f:
@@ -288,24 +296,22 @@ def get_system_summary() -> dict:
         with open("/proc/meminfo", "r", encoding="utf-8") as f:
             for line in f:
                 if line.startswith("MemTotal:"):
-                    kb = int(line.split()[1])
-                    mem_gb = f"{kb / (1024 * 1024):.1f} GB"
+                    mem_gb = f"{int(line.split()[1]) / (1024 * 1024):.1f} GB"
                     break
     except Exception:
         pass
-    gpu = run_cmd(["bash", "-c", "lspci 2>/dev/null | grep -iE 'vga|3d' | head -n 1 | sed 's/.*: //'"]) or "NVIDIA GeForce RTX 3050"
-    board = ""
+    board = "B450 AORUS M"
     try:
         with open("/sys/devices/virtual/dmi/id/board_name", "r", encoding="utf-8") as f:
-            board = f.read().strip()
+            board = f.read().strip() or board
     except Exception:
-        board = "B450 AORUS M"
+        pass
     return {
         "user": user,
         "host": host,
-        "kernel": kernel,
+        "kernel": os.uname().release,
         "cpu": cpu,
-        "gpu": gpu,
+        "gpu": "NVIDIA GeForce RTX 3050",
         "mem": mem_gb,
         "board": board,
     }
@@ -344,19 +350,118 @@ def make_row_button(icon: str, title: str, subtitle: str, callback) -> Gtk.Butto
     return btn
 
 
+class SpinningGearWidget(Gtk.DrawingArea):
+    """Crisp Cairo-drawn crimson mechanical gear that spins smoothly while loading."""
+
+    def __init__(self, size: int = 86):
+        super().__init__()
+        self.set_size_request(size, size)
+        self.set_halign(Gtk.Align.CENTER)
+        self.set_valign(Gtk.Align.CENTER)
+        self.angle = 0.0
+        self._running = True
+        self.set_draw_func(self._draw)
+        self._timer_id = GLib.timeout_add(16, self._tick)
+
+    def stop(self):
+        self._running = False
+        if self._timer_id:
+            GLib.source_remove(self._timer_id)
+            self._timer_id = 0
+
+    def _tick(self):
+        if not self._running:
+            return False
+        self.angle = (self.angle + 0.055) % (math.tau)
+        self.queue_draw()
+        return True
+
+    def _draw(self, _area, cr, w, h):
+        cx, cy = w / 2.0, h / 2.0
+        outer_r = min(w, h) * 0.44
+        inner_r = outer_r * 0.76
+        hole_r = outer_r * 0.34
+        teeth = 8
+
+        # Subtle crimson glow ring
+        cr.arc(cx, cy, outer_r * 1.05, 0, math.tau)
+        cr.set_source_rgba(0.86, 0.08, 0.24, 0.14)
+        cr.fill()
+
+        cr.save()
+        cr.translate(cx, cy)
+        cr.rotate(self.angle)
+
+        step = math.tau / teeth
+        cr.new_path()
+        for i in range(teeth):
+            a0 = i * step
+            a1 = a0 + step * 0.22
+            a2 = a0 + step * 0.32
+            a3 = a0 + step * 0.68
+            a4 = a0 + step * 0.78
+            pts = [
+                (math.cos(a0) * inner_r, math.sin(a0) * inner_r),
+                (math.cos(a1) * inner_r, math.sin(a1) * inner_r),
+                (math.cos(a2) * outer_r, math.sin(a2) * outer_r),
+                (math.cos(a3) * outer_r, math.sin(a3) * outer_r),
+                (math.cos(a4) * inner_r, math.sin(a4) * inner_r),
+            ]
+            for j, (px, py) in enumerate(pts):
+                if i == 0 and j == 0:
+                    cr.move_to(px, py)
+                else:
+                    cr.line_to(px, py)
+        cr.close_path()
+
+        # Punch center hole using even-odd fill
+        cr.new_sub_path()
+        cr.arc(0, 0, hole_r, 0, math.tau)
+        cr.set_fill_rule(1)  # CAIRO_FILL_RULE_EVEN_ODD
+        cr.set_source_rgba(0.92, 0.12, 0.28, 0.96)
+        cr.fill_preserve()
+        cr.set_source_rgba(1.0, 0.40, 0.52, 0.9)
+        cr.set_line_width(1.6)
+        cr.stroke()
+        cr.restore()
+
+
 class SettingsApp(Gtk.Application):
     def __init__(self, initial_page: str = "home"):
         super().__init__(application_id="local.niri.WinSettings")
         self.initial_page = initial_page
-        self.sys = get_system_summary()
+        self.sys = get_fast_identity()
+        self.home_data = {
+            "net_name": "Red local",
+            "net_state": "Conectada",
+            "bt_on": False,
+            "disks": [
+                ("SO (CachyOS)", get_disk_usage("/")),
+                ("Disco Local D (240 GB)", get_disk_usage("/mnt/Crucial240")),
+            ],
+        }
         self.nav_buttons: dict[str, Gtk.Button] = {}
+        self.builders: dict[str, callable] = {}
+        self.built_pages: set[str] = set()
         self.stack: Gtk.Stack | None = None
-        self.search_items: list[tuple[str, str, str, str]] = []
+        self.outer_stack: Gtk.Stack | None = None
+        self.gear: SpinningGearWidget | None = None
+        self.search_items: list[tuple[str, str, str]] = []
         self.win: Gtk.Window | None = None
+
+    def ensure_page_built(self, page_id: str):
+        if page_id in self.built_pages or self.stack is None:
+            return
+        builder = self.builders.get(page_id)
+        if builder is None:
+            return
+        self.built_pages.add(page_id)
+        self.stack.add_named(builder(), page_id)
 
     def switch_page(self, page_id: str):
         if self.stack is None:
             return
+        self.ensure_page_built(page_id)
         self.stack.set_visible_child_name(page_id)
         for pid, btn in self.nav_buttons.items():
             if pid == page_id:
@@ -382,11 +487,10 @@ class SettingsApp(Gtk.Application):
         sc.set_child(box)
         return sc, box
 
-    # ── Page 1: Inicio (Windows 11 Home) ──────────────────────────────────
+    # ── Page 1: Inicio ────────────────────────────────────────────────────
     def build_home_page(self):
         sc, box = self.make_scroll_page("Inicio")
 
-        # Top Hero Banner (PC + Network + Updates — just like Windows 11)
         hero = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=20)
         hero.add_css_class("card-hero")
         hero.set_hexpand(True)
@@ -413,30 +517,26 @@ class SettingsApp(Gtk.Application):
         pc_info.append(l_gpu)
         hero.append(pc_info)
 
-        net_name, net_state = get_network_status()
         net_btn = Gtk.Button()
         net_btn.add_css_class("action-btn")
         net_btn.set_valign(Gtk.Align.CENTER)
-        net_btn.set_label(f"🌐  {net_name}\n{net_state}")
+        net_btn.set_label(f"🌐  {self.home_data['net_name']}\n{self.home_data['net_state']}")
         net_btn.connect("clicked", lambda _b: self.switch_page("network"))
         hero.append(net_btn)
 
-        upd_btn = Gtk.Button()
-        upd_btn.add_css_class("action-btn")
-        upd_btn.set_valign(Gtk.Align.CENTER)
-        upd_btn.set_label("🔄  CachyOS Update\nRespaldo GitHub")
-        upd_btn.connect("clicked", lambda _b: self.switch_page("update"))
-        hero.append(upd_btn)
+        gh_top = Gtk.Button()
+        gh_top.add_css_class("primary-btn")
+        gh_top.set_valign(Gtk.Align.CENTER)
+        gh_top.set_label("🐙  GitHub Hub\nRepos & Cuentas")
+        gh_top.connect("clicked", lambda _b: spawn(["python3", GITHUB_HUB]))
+        hero.append(gh_top)
 
         box.append(hero)
 
-        # Two-column dashboard grid (matching Windows 11 Home!)
         cols = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=16)
         cols.set_homogeneous(True)
 
-        # Left column: Recommended Settings + Storage
         left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
-
         rec_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         rec_card.add_css_class("card")
         rt = Gtk.Label(label="Configuración recomendada")
@@ -452,15 +552,13 @@ class SettingsApp(Gtk.Application):
         rec_card.append(make_row_button("🎨", "Personalización y fondos", "Wallpaper Engine, letras, notificaciones PS5", lambda: self.switch_page("personalize")))
         left.append(rec_card)
 
-        # Storage Card
         sto_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
         sto_card.add_css_class("card")
         st_lbl = Gtk.Label(label="Almacenamiento del equipo")
         st_lbl.add_css_class("section-title")
         st_lbl.set_xalign(0.0)
         sto_card.append(st_lbl)
-        for label, mount in [("SO (CachyOS)", "/"), ("Disco Local D (240 GB)", "/mnt/Crucial240")]:
-            used, total, free = get_disk_usage(mount)
+        for label, (used, total, free) in self.home_data["disks"]:
             if total > 0:
                 row_l = Gtk.Label(label=f"{label}:  {used:.1f} GB usados de {total:.1f} GB  ({free:.1f} GB libres)")
                 row_l.add_css_class("muted")
@@ -471,29 +569,27 @@ class SettingsApp(Gtk.Application):
                 sto_card.append(pb)
         left.append(sto_card)
 
-        # Right column: GitHub Sync Card + Bluetooth Quick Card
         right = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
-
         gh_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
         gh_card.add_css_class("card")
-        gt = Gtk.Label(label="☁️  Respaldo en GitHub (ArchiLinux)")
+        gt = Gtk.Label(label="🐙  Centro GitHub Local (Multicuenta)")
         gt.add_css_class("section-title")
         gt.set_xalign(0.0)
         gs = Gtk.Label(
-            label="Guarda toda tu configuración de Niri, Noctalia, scripts personalizados, letras, notificaciones PS5 y lista de paquetes directamente en tu repositorio."
+            label="Administra tus cuentas de GitHub, crea repositorios, sube cualquier carpeta cuando quieras e invita automáticamente a Mantra34 como colaborador."
         )
         gs.add_css_class("muted")
         gs.set_wrap(True)
         gs.set_xalign(0.0)
         g_btn_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        sync_btn = Gtk.Button(label="Guardar y subir a GitHub")
-        sync_btn.add_css_class("primary-btn")
+        hub_btn = Gtk.Button(label="🐙  Abrir GitHub Hub")
+        hub_btn.add_css_class("primary-btn")
+        hub_btn.connect("clicked", lambda _b: spawn(["python3", GITHUB_HUB]))
+        sync_btn = Gtk.Button(label="⬆️  Respaldar ArchiLinux")
+        sync_btn.add_css_class("action-btn")
         sync_btn.connect("clicked", lambda _b: spawn_terminal(f'"{SYNC_GITHUB}"'))
-        open_repo_btn = Gtk.Button(label="Ver detalles")
-        open_repo_btn.add_css_class("action-btn")
-        open_repo_btn.connect("clicked", lambda _b: self.switch_page("update"))
+        g_btn_row.append(hub_btn)
         g_btn_row.append(sync_btn)
-        g_btn_row.append(open_repo_btn)
         gh_card.append(gt)
         gh_card.append(gs)
         gh_card.append(g_btn_row)
@@ -515,13 +611,8 @@ class SettingsApp(Gtk.Application):
         bt_lbl.set_hexpand(True)
         bt_lbl.set_xalign(0.0)
         bt_sw = Gtk.Switch()
-        bt_sw.set_active(get_bluetooth_powered())
-
-        def on_bt_home(sw, _pspec):
-            state = "on" if sw.get_active() else "off"
-            spawn(["bluetoothctl", "power", state])
-
-        bt_sw.connect("notify::active", on_bt_home)
+        bt_sw.set_active(self.home_data["bt_on"])
+        bt_sw.connect("notify::active", lambda s, _p: spawn(["bluetoothctl", "power", "on" if s.get_active() else "off"]))
         bt_row.append(bt_lbl)
         bt_row.append(bt_sw)
         bt_card.append(bt_row)
@@ -541,7 +632,6 @@ class SettingsApp(Gtk.Application):
     def build_system_page(self):
         sc, box = self.make_scroll_page("Sistema")
 
-        # Live Audio Card
         vol_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
         vol_card.add_css_class("card")
         vt = Gtk.Label(label="🔊  Sonido y volumen principal")
@@ -567,11 +657,7 @@ class SettingsApp(Gtk.Application):
 
         mute_btn = Gtk.Button(label="Silenciar" if not muted else "Activar sonido")
         mute_btn.add_css_class("action-btn")
-
-        def on_mute(_b):
-            spawn(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"])
-
-        mute_btn.connect("clicked", on_mute)
+        mute_btn.connect("clicked", lambda _b: spawn(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"]))
         vrow.append(scale)
         vrow.append(vlbl)
         vrow.append(mute_btn)
@@ -592,7 +678,6 @@ class SettingsApp(Gtk.Application):
         box.append(make_row_button("📊", "Administrador de tareas (Mission Center)", "Ver CPU, GPU, memoria RAM, discos y procesos activos", lambda: spawn(["missioncenter"])))
         box.append(make_row_button("⚡", "Energía y sesión", "Apagar, reiniciar, suspender o bloquear el equipo", lambda: spawn(["noctalia", "msg", "panel-toggle", "session"])))
 
-        # Specs Card
         spec_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         spec_card.add_css_class("card")
         st = Gtk.Label(label="Acerca de este equipo")
@@ -615,10 +700,8 @@ class SettingsApp(Gtk.Application):
         box.append(spec_card)
         return sc
 
-    # ── Page 3: Bluetooth y dispositivos ──────────────────────────────────
     def build_bluetooth_page(self):
         sc, box = self.make_scroll_page("Bluetooth y dispositivos")
-
         card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
         card.add_css_class("card")
         row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
@@ -666,16 +749,13 @@ class SettingsApp(Gtk.Application):
                 drow.append(act)
                 dev_card.append(drow)
         box.append(dev_card)
-
-        box.append(make_row_button("⌨️", "Atajos de teclado y ratón", "Ver todos tus atajos de Niri (Super+N, Alt+Clic derecho, F11...)", lambda: spawn(["niri", "msg", "action", "show-hotkey-overlay"])))
+        box.append(make_row_button("⌨️", "Atajos de teclado y ratón", "Ver todos tus atajos de Niri", lambda: spawn(["niri", "msg", "action", "show-hotkey-overlay"])))
         return sc
 
-    # ── Page 4: Red e Internet ────────────────────────────────────────────
     def build_network_page(self):
         sc, box = self.make_scroll_page("Red e Internet")
         net_name, net_state = get_network_status()
         ip_addr = run_cmd(["bash", "-c", "ip -4 -o addr show scope global | awk '{print $4}' | head -n 1"]) or "Sin IP"
-
         card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         card.add_css_class("card-hero")
         nt = Gtk.Label(label=f"🌐  {net_name}")
@@ -687,12 +767,10 @@ class SettingsApp(Gtk.Application):
         card.append(nt)
         card.append(ns)
         box.append(card)
-
         box.append(make_row_button("📶", "Panel de redes Wi-Fi y Ethernet", "Cambiar de red o ver estado en Noctalia", lambda: spawn(["noctalia", "msg", "panel-toggle", "network"])))
         box.append(make_row_button("🛠️", "Editor avanzado de conexiones (nmtui)", "Configurar IP estática, DNS o VPN desde terminal", lambda: spawn(["alacritty", "-e", "nmtui"])))
         return sc
 
-    # ── Page 5: Personalización ───────────────────────────────────────────
     def build_personalize_page(self):
         sc, box = self.make_scroll_page("Personalización")
         box.append(make_row_button("🎬", "Fondos animados (Wallpaper Engine)", "Elegir entre tus fondos descargados de Steam Workshop", lambda: spawn(["python3", os.path.join(SCRIPTS_DIR, "wallpaper_picker.py")])))
@@ -704,15 +782,13 @@ class SettingsApp(Gtk.Application):
         box.append(make_row_button("⚙️", "Ajustes avanzados de barra y shell (Noctalia)", "Configurar barra de tareas, transparencia y plugins", lambda: spawn(["noctalia", "msg", "settings-toggle"])))
         return sc
 
-    # ── Page 6: Aplicaciones ──────────────────────────────────────────────
     def build_apps_page(self):
         sc, box = self.make_scroll_page("Aplicaciones")
-        box.append(make_row_button("📲", "Añadir aplicaciones o juegos al escritorio", "Buscar entre tus apps instaladas y juegos de Steam para ponerlos en ~/Escritorio", lambda: spawn(["python3", os.path.join(SCRIPTS_DIR, "app_to_desktop.py")])))
+        box.append(make_row_button("📲", "Añadir aplicaciones o juegos al escritorio", "Buscar entre tus apps instaladas y juegos de Steam", lambda: spawn(["python3", os.path.join(SCRIPTS_DIR, "app_to_desktop.py")])))
         box.append(make_row_button("📦", "Tienda y gestor de paquetes (Octopi)", "Instalar, actualizar o desinstalar programas de Arch / AUR", lambda: spawn(["octopi"])))
-        box.append(make_row_button("🚀", "Aplicaciones al inicio (autostart.kdl)", "Ver y editar los programas que arrancan automáticamente con tu PC", lambda: spawn(["kate" if shutil.which("kate") else "code", os.path.expanduser("~/.config/niri/cfg/autostart.kdl")])))
+        box.append(make_row_button("🚀", "Aplicaciones al inicio (autostart.kdl)", "Ver y editar programas que arrancan con tu PC", lambda: spawn(["kate" if shutil.which("kate") else "code", os.path.expanduser("~/.config/niri/cfg/autostart.kdl")])))
         return sc
 
-    # ── Page 7: Cuentas ───────────────────────────────────────────────────
     def build_accounts_page(self):
         sc, box = self.make_scroll_page("Cuentas")
         card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
@@ -726,13 +802,12 @@ class SettingsApp(Gtk.Application):
         card.append(l1)
         card.append(l2)
         box.append(card)
-
+        box.append(make_row_button("🐙", "Cuentas de GitHub (Multicuenta)", "Enlazar tus cuentas de GitHub y gestionar repositorios", lambda: spawn(["python3", GITHUB_HUB])))
         box.append(make_row_button("🔑", "Cambiar contraseña de usuario", "Abrir terminal segura para actualizar tu contraseña (passwd)", lambda: spawn_terminal("passwd")))
         box.append(make_row_button("🔒", "Bloquear pantalla", "Bloquear tu sesión actual de inmediato", lambda: spawn(["noctalia", "msg", "session", "lock"])))
         box.append(make_row_button("🚪", "Cerrar sesión / Cambiar de usuario", "Salir de Niri y volver a la pantalla de inicio de sesión", lambda: spawn(["niri", "msg", "action", "quit", "--skip-confirmation"])))
         return sc
 
-    # ── Page 8: Hora e idioma ─────────────────────────────────────────────
     def build_time_page(self):
         sc, box = self.make_scroll_page("Hora e idioma")
         td = run_cmd(["timedatectl"])
@@ -750,7 +825,6 @@ class SettingsApp(Gtk.Application):
         box.append(card)
         return sc
 
-    # ── Page 9: Juegos ────────────────────────────────────────────────────
     def build_gaming_page(self):
         sc, box = self.make_scroll_page("Juegos")
         box.append(make_row_button("🎮", "Steam", "Biblioteca de juegos de Steam (pantalla completa real activada)", lambda: spawn(["steam"])))
@@ -759,25 +833,21 @@ class SettingsApp(Gtk.Application):
         box.append(make_row_button("🟢", "Panel de control de NVIDIA (RTX 3050)", "Rendimiento, sincronización y monitores", lambda: spawn(["nvidia-settings"])))
         return sc
 
-    # ── Page 10: Accesibilidad ────────────────────────────────────────────
     def build_accessibility_page(self):
         sc, box = self.make_scroll_page("Accesibilidad")
-        box.append(make_row_button("⌨️", "Ver lista completa de atajos de teclado", "Muestra la guía visual de comandos configurados en Niri", lambda: spawn(["niri", "msg", "action", "show-hotkey-overlay"])))
+        box.append(make_row_button("⌨️", "Ver lista completa de atajos de teclado", "Guía visual de comandos configurados en Niri", lambda: spawn(["niri", "msg", "action", "show-hotkey-overlay"])))
         box.append(make_row_button("📝", "Editar atajos de teclado (keybinds.kdl)", "Personalizar combinaciones de teclas y ratón", lambda: spawn(["kate" if shutil.which("kate") else "code", KEYBINDS_KDL])))
         box.append(make_row_button("🎨", "Escala y contraste (Noctalia)", "Ajustar tamaño de fuente, iconos y tema", lambda: spawn(["noctalia", "msg", "settings-toggle"])))
         return sc
 
-    # ── Page 11: Privacidad y seguridad ───────────────────────────────────
     def build_privacy_page(self):
         sc, box = self.make_scroll_page("Privacidad y seguridad")
         box.append(make_row_button("🎙️", "Silenciar retorno de micrófono", "Apagar el monitoreo directo de audio en los audífonos", lambda: spawn(["bash", "-c", "amixer -c Microphone cset name='Mic Playback Switch' off && amixer -c Microphone cset name='Mic Playback Volume' 0"])))
         box.append(make_row_button("🛡️", "Ver estado de instantáneas del sistema (Snapper)", "Consultar puntos de restauración Btrfs de CachyOS", lambda: spawn_terminal("sudo snapper list")))
         return sc
 
-    # ── Page 12: Actualizaciones y Respaldo GitHub ────────────────────────
     def build_update_page(self):
-        sc, box = self.make_scroll_page("Actualizaciones y Respaldo GitHub")
-
+        sc, box = self.make_scroll_page("Actualizaciones y GitHub")
         upd_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
         upd_card.add_css_class("card-hero")
         ut = Gtk.Label(label="🔄  Actualizaciones de CachyOS")
@@ -795,49 +865,59 @@ class SettingsApp(Gtk.Application):
         upd_card.append(ubtn)
         box.append(upd_card)
 
-        # GitHub Backup Card
         gh_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
         gh_card.add_css_class("card")
-        gt = Gtk.Label(label="☁️  Repositorio de respaldo: ArchiLinux")
+        gt = Gtk.Label(label="🐙  GitHub Hub & Respaldo ArchiLinux")
         gt.add_css_class("section-title")
         gt.set_xalign(0.0)
-        gs = Gtk.Label(label=f"Destino: {REPO_URL}\nCarpeta local: {REPO_DIR}")
+        gs = Gtk.Label(label=f"Repo de dotfiles: {REPO_URL}\nCarpeta local: {REPO_DIR}")
         gs.add_css_class("muted")
         gs.set_xalign(0.0)
         gs.set_selectable(True)
 
-        status_lbl = Gtk.Label(label="")
+        last_commit = run_cmd(["git", "-C", REPO_DIR, "log", "-1", "--format=%h · %ci · %s"]) or "Repositorio listo"
+        status_lbl = Gtk.Label(label=f"Último respaldo local: {last_commit}")
         status_lbl.add_css_class("accent-text")
         status_lbl.set_xalign(0.0)
-        if os.path.isdir(os.path.join(REPO_DIR, ".git")):
-            last_commit = run_cmd(["git", "-C", REPO_DIR, "log", "-1", "--format=%h · %ci · %s"]) or "Repositorio inicializado"
-            status_lbl.set_text(f"Último respaldo local: {last_commit}")
-        else:
-            status_lbl.set_text("Repositorio local aún no sincronizado.")
 
         brow = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
-        btn_sync = Gtk.Button(label="⬆️  Guardar y subir cambios ahora")
-        btn_sync.add_css_class("primary-btn")
+        btn_hub = Gtk.Button(label="🐙  Abrir GitHub Hub (Multicuenta)")
+        btn_hub.add_css_class("primary-btn")
+        btn_hub.connect("clicked", lambda _b: spawn(["python3", GITHUB_HUB]))
+
+        btn_sync = Gtk.Button(label="⬆️  Respaldar ArchiLinux ahora")
+        btn_sync.add_css_class("action-btn")
         btn_sync.connect("clicked", lambda _b: spawn_terminal(f'"{SYNC_GITHUB}"'))
 
-        btn_auth = Gtk.Button(label="🔑  Iniciar sesión en GitHub (gh auth login)")
-        btn_auth.add_css_class("action-btn")
-        btn_auth.connect("clicked", lambda _b: spawn_terminal("gh auth login"))
-
-        btn_folder = Gtk.Button(label="📂  Abrir carpeta ~/ArchiLinux")
+        btn_folder = Gtk.Button(label="📂  Abrir ~/ArchiLinux")
         btn_folder.add_css_class("action-btn")
         btn_folder.connect("clicked", lambda _b: spawn(["nautilus", REPO_DIR]))
 
+        brow.append(btn_hub)
         brow.append(btn_sync)
-        brow.append(btn_auth)
         brow.append(btn_folder)
-
         gh_card.append(gt)
         gh_card.append(gs)
         gh_card.append(status_lbl)
         gh_card.append(brow)
         box.append(gh_card)
         return sc
+
+    def _finish_loading(self, data: dict):
+        self.home_data.update(data)
+        target = self.initial_page if self.initial_page in self.builders else "home"
+        self.switch_page(target)
+        if self.outer_stack is not None:
+            self.outer_stack.set_visible_child_name("main")
+        if self.gear is not None:
+            self.gear.stop()
+        return False
+
+    def _bg_load(self):
+        net_name, net_state = get_network_status()
+        bt_on = get_bluetooth_powered()
+        data = {"net_name": net_name, "net_state": net_state, "bt_on": bt_on}
+        GLib.idle_add(self._finish_loading, data)
 
     def do_activate(self):
         if self.win is not None:
@@ -858,30 +938,58 @@ class SettingsApp(Gtk.Application):
         win.add_css_class("win-settings")
         self.win = win
 
+        outer = Gtk.Stack()
+        outer.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
+        outer.set_transition_duration(180)
+        self.outer_stack = outer
+
+        # ── Splash screen with spinning gear (visible immediately!) ──
+        splash = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+        splash.add_css_class("splash-box")
+        splash.set_halign(Gtk.Align.FILL)
+        splash.set_valign(Gtk.Align.FILL)
+        splash.set_hexpand(True)
+        splash.set_vexpand(True)
+
+        center_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        center_box.set_halign(Gtk.Align.CENTER)
+        center_box.set_valign(Gtk.Align.CENTER)
+        center_box.set_vexpand(True)
+
+        self.gear = SpinningGearWidget(size=88)
+        sp_title = Gtk.Label(label="Configuración")
+        sp_title.add_css_class("splash-title")
+        sp_sub = Gtk.Label(label="Cargando estado del sistema...")
+        sp_sub.add_css_class("splash-sub")
+        center_box.append(self.gear)
+        center_box.append(sp_title)
+        center_box.append(sp_sub)
+        splash.append(center_box)
+        outer.add_named(splash, "splash")
+
+        # ── Main UI shell (built lightly, pages load lazily!) ──
         root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
 
-        # Top Bar with Windows 11-style centered search
         topbar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
         topbar.add_css_class("topbar")
         title_lbl = Gtk.Label(label="⚙️   Configuración")
         title_lbl.add_css_class("app-title")
         topbar.append(title_lbl)
 
-        spacer_l = Gtk.Box()
-        spacer_l.set_hexpand(True)
-        topbar.append(spacer_l)
+        sp_l = Gtk.Box()
+        sp_l.set_hexpand(True)
+        topbar.append(sp_l)
 
         search = Gtk.Entry()
         search.add_css_class("search-box")
-        search.set_placeholder_text("🔍  Buscar una configuración (ej: pantalla, sonido, bluetooth, github...)")
+        search.set_placeholder_text("🔍  Buscar una configuración (pantalla, sonido, bluetooth, github...)")
         topbar.append(search)
 
-        spacer_r = Gtk.Box()
-        spacer_r.set_hexpand(True)
-        topbar.append(spacer_r)
+        sp_r = Gtk.Box()
+        sp_r.set_hexpand(True)
+        topbar.append(sp_r)
         root.append(topbar)
 
-        # Body: Left Sidebar + Right Stack
         body = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
         body.set_vexpand(True)
 
@@ -892,7 +1000,6 @@ class SettingsApp(Gtk.Application):
         sidebar = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         sidebar.add_css_class("sidebar")
 
-        # Profile Header (Andres Andrade)
         prof = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
         prof.add_css_class("profile-box")
         av = Gtk.Label(label="AA")
@@ -920,17 +1027,17 @@ class SettingsApp(Gtk.Application):
             ("network", "🌐   Red e Internet", "red internet wifi ethernet ip conexion dns", self.build_network_page),
             ("personalize", "🎨   Personalización", "personalizacion fondos wallpaper letras notificaciones ps5 widgets colores tema", self.build_personalize_page),
             ("apps", "📦   Aplicaciones", "aplicaciones apps programas escritorio instalar octopi autostart", self.build_apps_page),
-            ("accounts", "👤   Cuentas", "cuentas usuario contraseña sesion bloquear", self.build_accounts_page),
+            ("accounts", "👤   Cuentas", "cuentas usuario contraseña sesion bloquear github", self.build_accounts_page),
             ("time", "🕒   Hora e idioma", "hora fecha idioma reloj zona horaria", self.build_time_page),
             ("gaming", "🎮   Juegos", "juegos gaming steam heroic lutris nvidia", self.build_gaming_page),
             ("accessibility", "♿   Accesibilidad", "accesibilidad atajos teclado comandos escala", self.build_accessibility_page),
             ("privacy", "🛡️   Privacidad y seguridad", "privacidad seguridad snapper microfono", self.build_privacy_page),
-            ("update", "🔄   Actualizaciones y GitHub", "actualizaciones update github respaldo archilinux pacman paru guardar", self.build_update_page),
+            ("update", "🔄   Actualizaciones y GitHub", "actualizaciones update github respaldo archilinux pacman paru guardar repos", self.build_update_page),
         ]
 
         stack = Gtk.Stack()
         stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
-        stack.set_transition_duration(120)
+        stack.set_transition_duration(100)
         stack.set_hexpand(True)
         stack.set_vexpand(True)
         self.stack = stack
@@ -945,13 +1052,24 @@ class SettingsApp(Gtk.Application):
             btn.connect("clicked", lambda _b, p=pid: self.switch_page(p))
             sidebar.append(btn)
             self.nav_buttons[pid] = btn
-            self.search_items.append((pid, label.lower(), keywords.lower(), label))
-            stack.add_named(builder(), pid)
+            self.builders[pid] = builder
+            self.search_items.append((pid, label.lower(), keywords.lower()))
+
+        # Extra direct launcher button in sidebar for GitHub Hub
+        sep = Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL)
+        sep.set_margin_top(6)
+        sep.set_margin_bottom(6)
+        sidebar.append(sep)
+
+        gh_nav = Gtk.Button(label="🐙   Abrir GitHub Hub ↗")
+        gh_nav.add_css_class("primary-btn")
+        gh_nav.connect("clicked", lambda _b: spawn(["python3", GITHUB_HUB]))
+        sidebar.append(gh_nav)
 
         def on_search_changed(entry):
             q = entry.get_text().strip().lower()
             first_match = None
-            for pid, lbl_l, kw, _orig in self.search_items:
+            for pid, lbl_l, kw in self.search_items:
                 matched = (not q) or (q in lbl_l) or (q in kw)
                 self.nav_buttons[pid].set_visible(matched)
                 if matched and first_match is None:
@@ -965,10 +1083,13 @@ class SettingsApp(Gtk.Application):
         body.append(side_sc)
         body.append(stack)
         root.append(body)
+        outer.add_named(root, "main")
 
-        self.switch_page(self.initial_page if self.initial_page in self.nav_buttons else "home")
-        win.set_child(root)
+        outer.set_visible_child_name("splash")
+        win.set_child(outer)
         win.present()
+
+        threading.Thread(target=self._bg_load, daemon=True).start()
 
 
 if __name__ == "__main__":

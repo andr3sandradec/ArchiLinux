@@ -25,6 +25,7 @@ binds {
     Mod+Space                           hotkey-overlay-title="Menú Inicio (Apps, Configuración y Energía)" { spawn-sh "LD_PRELOAD=/usr/lib/libgtk4-layer-shell.so python3 /home/andresa/.config/niri/scripts/start_menu.py"; }
     F24                                 hotkey-overlay-title="Menú Inicio (Tecla Windows)" { spawn-sh "LD_PRELOAD=/usr/lib/libgtk4-layer-shell.so python3 /home/andresa/.config/niri/scripts/start_menu.py"; }
     Mod+I                               hotkey-overlay-title="Configuración del sistema (Estilo Windows)" { spawn-sh "python3 /home/andresa/.config/niri/scripts/settings_app.py"; }
+    Mod+G                               hotkey-overlay-title="GitHub Hub (Repositorios y Cuentas)" { spawn-sh "python3 /home/andresa/.config/niri/scripts/github_hub.py"; }
     Mod+ALT+L                           hotkey-overlay-title="Lock Screen: noctalia lock" { spawn-sh "noctalia msg session lock"; }
     Mod+Shift+Q                         hotkey-overlay-title="Session Menu: noctalia sessionMenu" { spawn-sh "noctalia msg panel-toggle session"; }
 

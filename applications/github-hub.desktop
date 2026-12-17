@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=GitHub Hub
+GenericName=Gestor local de repositorios y cuentas de GitHub
+Comment=Administra tus cuentas de GitHub, sube proyectos e invita a Mantra34 automáticamente
+Exec=python3 /home/andresa/.config/niri/scripts/github_hub.py
+Icon=github
+Categories=Development;RevisionControl;
+Keywords=github;git;repositorios;subir;push;cuentas;mantra34;
+Terminal=false
+StartupWMClass=local.niri.GitHubHub

@@ -24,7 +24,7 @@ if ! git config user.name >/dev/null 2>&1; then
     git config user.name "Andres Andrade"
 fi
 if ! git config user.email >/dev/null 2>&1; then
-    git config user.email "andr3sandradec@users.noreply.github.com"
+    git config user.email "andr3s.andrade.c@gmail.com"
 fi
 
 # Clean staging folders inside repo so deleted configs stay clean
@@ -53,6 +53,7 @@ fi
 echo "[3/5] Copiando marcadores, accesos de apps y archivos del sistema..."
 [ -f "$HOME/.config/gtk-3.0/bookmarks" ] && cp "$HOME/.config/gtk-3.0/bookmarks" "$REPO_DIR/config/gtk-3.0/bookmarks"
 [ -f "$HOME/.local/share/applications/cachyos-settings.desktop" ] && cp "$HOME/.local/share/applications/cachyos-settings.desktop" "$REPO_DIR/applications/"
+[ -f "$HOME/.local/share/applications/github-hub.desktop" ] && cp "$HOME/.local/share/applications/github-hub.desktop" "$REPO_DIR/applications/"
 [ -f "/etc/keyd/default.conf" ] && cp "/etc/keyd/default.conf" "$REPO_DIR/system/keyd-default.conf" 2>/dev/null || true
 [ -f "/etc/udev/rules.d/99-usb-name.rules" ] && cp "/etc/udev/rules.d/99-usb-name.rules" "$REPO_DIR/system/99-usb-name.rules" 2>/dev/null || true
 [ -f "/etc/sddm.conf.d/autologin.conf" ] && cp "/etc/sddm.conf.d/autologin.conf" "$REPO_DIR/system/sddm-autologin.conf" 2>/dev/null || true
@@ -128,9 +129,10 @@ if gh auth status >/dev/null 2>&1; then
     gh auth setup-git >/dev/null 2>&1 || true
     git pull --rebase origin main 2>/dev/null || true
     git push -u origin main
+    gh api -X PUT repos/andr3sandradec/ArchiLinux/collaborators/Mantra34 -f permission=push >/dev/null 2>&1 || true
     echo ""
     echo "✅ ¡Listo! Todos tus cambios se subieron correctamente a:"
-    echo "   $REPO_URL"
+    echo "   $REPO_URL (y colaboración enviada a @Mantra34)"
 else
     echo ""
     echo "✅ Respaldo guardado localmente en: $REPO_DIR"

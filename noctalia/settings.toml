@@ -2,7 +2,7 @@ config_version = 20
 
 [bar.default]
 background_opacity = 0.7099999841302633
-center = [ "taskbar" ]
+center = [ "hand_menu", "taskbar" ]
 color = "error"
 contact_shadow = true
 enabled = true
@@ -14,7 +14,7 @@ position = "bottom"
 radius = 0
 reserve_space = true
 scale = 1.0500000081956387
-start = [ "session", "launcher", "wallpaper" ]
+start = [ "session", "wallpaper" ]
 thickness = 48
 
 [desktop_widgets]
@@ -264,3 +264,13 @@ pinned = [
 ]
 pinned_opacity = 0.75
 type = "taskbar"
+
+[widget.hand_menu]
+icon = "hand-love-you"
+tooltip = "Inicio y Opciones (Clic izq: Menú Inicio · Clic der: Configuración · Clic medio: Ajustes Noctalia)"
+type = "custom_button"
+
+    [widget.hand_menu.actions]
+    left = "exec LD_PRELOAD=/usr/lib/libgtk4-layer-shell.so python3 /home/andresa/.config/niri/scripts/start_menu.py"
+    right = "exec python3 /home/andresa/.config/niri/scripts/settings_app.py"
+    middle = "settings-toggle"

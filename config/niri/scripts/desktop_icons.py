@@ -30,6 +30,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tomllib
 import zipfile
 import gi
@@ -49,6 +50,7 @@ LYRICS_EDITOR = os.path.expanduser("~/.config/niri/scripts/lyrics_editor.py")
 APP_TO_DESKTOP = os.path.expanduser("~/.config/niri/scripts/app_to_desktop.py")
 NOTIF_CUSTOMIZER = os.path.expanduser("~/.config/niri/scripts/notif_customizer.py")
 SETTINGS_APP = os.path.expanduser("~/.config/niri/scripts/settings_app.py")
+GITHUB_HUB = os.path.expanduser("~/.config/niri/scripts/github_hub.py")
 SYNC_GITHUB = os.path.expanduser("~/.config/niri/scripts/sync_github.sh")
 NOCTALIA_SETTINGS = os.path.expanduser("~/.local/state/noctalia/settings.toml")
 DISPLAY_KDL = os.path.expanduser("~/.config/niri/cfg/display.kdl")
@@ -75,7 +77,7 @@ DEFAULT_WIDGET_SIZES = {
 
 CSS = b"""
 window.desktop-surface, window.desktop-surface.background {
-    background-color: transparent;
+    background-color: rgba(0, 0, 0, 0.002);
     background-image: none;
     box-shadow: none;
 }
@@ -406,6 +408,7 @@ class DesktopIconsApp(Gtk.Application):
         self.drag_info = None
         self.marquee = None
         self.grid_area = None
+        self.marquee_area = None
         self.drag_target_slot = None
         self.drag_center = None
         self.area_w = 1920
@@ -467,9 +470,17 @@ class DesktopIconsApp(Gtk.Application):
         grid_area.set_draw_func(self.draw_drag_grid)
         self.grid_area = grid_area
 
+        marquee_area = Gtk.DrawingArea()
+        marquee_area.set_hexpand(True)
+        marquee_area.set_vexpand(True)
+        marquee_area.set_can_target(False)
+        marquee_area.set_draw_func(self.draw_marquee)
+        self.marquee_area = marquee_area
+
         overlay = Gtk.Overlay()
         overlay.set_child(grid_area)
         overlay.add_overlay(fixed)
+        overlay.add_overlay(marquee_area)
 
         drag = Gtk.GestureDrag.new()
         drag.set_button(1)
@@ -493,7 +504,6 @@ class DesktopIconsApp(Gtk.Application):
         win.add_controller(key_ctrl)
 
         win.set_child(overlay)
-        win.connect("notify::is-active", lambda w, _p: None if w.is_active() else self.close_popover())
         self.populate()
         self.watch_directory()
         win.present()
@@ -539,10 +549,21 @@ class DesktopIconsApp(Gtk.Application):
             save_json_file(POSITIONS_FILE, self.positions)
             self.schedule_reload()
 
+    def is_multi_modifier(self, gesture) -> bool:
+        state = gesture.get_current_event_state()
+        try:
+            display = Gdk.Display.get_default()
+            seat = display.get_default_seat() if display else None
+            kb = seat.get_keyboard() if seat else None
+            if kb is not None:
+                state |= kb.get_modifier_state()
+        except Exception:
+            pass
+        return bool(state & (Gdk.ModifierType.SHIFT_MASK | Gdk.ModifierType.CONTROL_MASK))
+
     def on_canvas_left_click(self, gesture, n_press, x, y):
         self.close_popover()
-        state = gesture.get_current_event_state()
-        mod_multi = bool(state & (Gdk.ModifierType.SHIFT_MASK | Gdk.ModifierType.CONTROL_MASK))
+        mod_multi = self.is_multi_modifier(gesture)
         hit = self.hit_test_item(x, y)
         self._pending_collapse = None
 
@@ -568,8 +589,7 @@ class DesktopIconsApp(Gtk.Application):
             self.select_only(hit)
 
     def on_canvas_drag_begin(self, gesture, sx, sy):
-        state = gesture.get_current_event_state()
-        mod_multi = bool(state & (Gdk.ModifierType.SHIFT_MASK | Gdk.ModifierType.CONTROL_MASK))
+        mod_multi = self.is_multi_modifier(gesture)
         hit = self.hit_test_item(sx, sy)
 
         if hit is None:
@@ -619,22 +639,24 @@ class DesktopIconsApp(Gtk.Application):
             "moved": False,
         }
 
-    def draw_drag_grid(self, _area, cr, width, height):
-        # 1. Draw translucent crimson rubber-band marquee when selecting multiple icons
-        if self.marquee and self.marquee.get("active"):
-            x1 = min(self.marquee["sx"], self.marquee["cx"])
-            y1 = min(self.marquee["sy"], self.marquee["cy"])
-            rw = abs(self.marquee["cx"] - self.marquee["sx"])
-            rh = abs(self.marquee["cy"] - self.marquee["sy"])
-            cr.rectangle(x1, y1, rw, rh)
-            cr.set_source_rgba(0.86, 0.08, 0.24, 0.22)
-            cr.fill_preserve()
-            cr.set_source_rgba(1.0, 0.20, 0.36, 0.92)
-            cr.set_line_width(1.6)
-            cr.stroke()
+    def draw_marquee(self, _area, cr, _width, _height):
+        if not self.marquee or not self.marquee.get("active"):
             return
+        x1 = min(self.marquee["sx"], self.marquee["cx"])
+        y1 = min(self.marquee["sy"], self.marquee["cy"])
+        rw = abs(self.marquee["cx"] - self.marquee["sx"])
+        rh = abs(self.marquee["cy"] - self.marquee["sy"])
+        if rw < 2 and rh < 2:
+            return
+        cr.rectangle(x1, y1, rw, rh)
+        cr.set_source_rgba(0.86, 0.08, 0.24, 0.24)
+        cr.fill_preserve()
+        cr.set_source_rgba(1.0, 0.22, 0.38, 0.95)
+        cr.set_line_width(1.8)
+        cr.stroke()
 
-        # 2. Draw proximity-growing crimson grid while dragging icons
+    def draw_drag_grid(self, _area, cr, width, height):
+        # Draw proximity-growing crimson grid while dragging icons
         if not self.prefs["snap_grid"]:
             return
         if not self.drag_info or not self.drag_info.get("moved") or not self.drag_center:
@@ -737,8 +759,8 @@ class DesktopIconsApp(Gtk.Application):
                 self.set_selection(self.marquee["base"] ^ inside)
             else:
                 self.set_selection(inside)
-            if self.grid_area is not None:
-                self.grid_area.queue_draw()
+            if self.marquee_area is not None:
+                self.marquee_area.queue_draw()
             return
 
         d = self.drag_info
@@ -776,8 +798,8 @@ class DesktopIconsApp(Gtk.Application):
     def on_canvas_drag_end(self, _gesture, dx, dy):
         if self.marquee is not None:
             self.marquee = None
-            if self.grid_area is not None:
-                self.grid_area.queue_draw()
+            if self.marquee_area is not None:
+                self.marquee_area.queue_draw()
             return
 
         d = self.drag_info
@@ -1212,6 +1234,7 @@ class DesktopIconsApp(Gtk.Application):
                 ("⌨️  Ver todos mis atajos y comandos", lambda: subprocess.Popen(["niri", "msg", "action", "show-hotkey-overlay"], start_new_session=True), False),
                 None,
                 ("📂  Abrir Escritorio en Archivos", lambda: subprocess.Popen(["nautilus", DESKTOP_DIR], start_new_session=True), False),
+                ("🐙  Abrir GitHub Hub (Repos y Cuentas)", lambda: subprocess.Popen(["python3", GITHUB_HUB], start_new_session=True), False),
                 ("☁️  Guardar y subir config a GitHub", lambda: subprocess.Popen(["alacritty", "-e", "bash", "-c", f'"{SYNC_GITHUB}"; echo ""; printf "Presiona Enter para cerrar..."; read _'], start_new_session=True), False),
                 ("⚙️  Ajustes generales (Noctalia)", lambda: subprocess.Popen(["noctalia", "msg", "settings-toggle"], start_new_session=True), False),
             ],

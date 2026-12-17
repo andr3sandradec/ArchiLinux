@@ -35,6 +35,7 @@ from gi.repository import Gtk4LayerShell as LayerShell
 DESKTOP_DIR = os.path.expanduser("~/Escritorio")
 SCRIPTS_DIR = os.path.expanduser("~/.config/niri/scripts")
 SETTINGS_APP = os.path.join(SCRIPTS_DIR, "settings_app.py")
+GITHUB_HUB = os.path.join(SCRIPTS_DIR, "github_hub.py")
 SYNC_GITHUB = os.path.join(SCRIPTS_DIR, "sync_github.sh")
 PID_FILE = "/tmp/niri_start_menu.pid"
 MENU_W = 660
@@ -591,16 +592,13 @@ class StartMenuApp(Gtk.Application):
         spacer.set_hexpand(True)
         footer.append(spacer)
 
-        btn_gh = Gtk.Button(label="☁️  GitHub")
+        btn_gh = Gtk.Button(label="🐙  GitHub")
         btn_gh.add_css_class("footer-btn")
-        btn_gh.set_tooltip_text("Guardar y subir tu configuración a GitHub (ArchiLinux)")
+        btn_gh.set_tooltip_text("Abrir GitHub Hub (Tus repositorios, cuentas y subidas)")
 
         def open_gh(_b):
             self.close_menu()
-            subprocess.Popen(
-                ["alacritty", "-e", "bash", "-c", f'"{SYNC_GITHUB}"; echo ""; printf "Presiona Enter para cerrar..."; read _'],
-                start_new_session=True,
-            )
+            subprocess.Popen(["python3", GITHUB_HUB], start_new_session=True)
 
         btn_gh.connect("clicked", open_gh)
         footer.append(btn_gh)
