@@ -504,6 +504,15 @@ class DesktopIconsApp(Gtk.Application):
         win.add_controller(key_ctrl)
 
         win.set_child(overlay)
+
+        def on_desktop_focus(w, _pspec):
+            try:
+                with open("/tmp/niri_desktop_focused", "w", encoding="utf-8") as f:
+                    f.write("1" if w.is_active() else "0")
+            except Exception:
+                pass
+
+        win.connect("notify::is-active", on_desktop_focus)
         self.populate()
         self.watch_directory()
         win.present()

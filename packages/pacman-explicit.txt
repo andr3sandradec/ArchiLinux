@@ -21,6 +21,7 @@ btop
 btrfs-assistant
 btrfs-progs
 cachyos-drm-awaiter
+cachyos-eac-signing-key
 cachyos-fish-config
 cachyos-gaming-applications
 cachyos-hello
@@ -98,6 +99,8 @@ limine
 limine-mkinitcpio-hook
 limine-snapper-sync
 linux-cachyos
+linux-cachyos-eac
+linux-cachyos-eac-nvidia-open
 linux-cachyos-headers
 linux-cachyos-lts
 linux-cachyos-lts-headers
@@ -177,6 +180,7 @@ reflector
 ripgrep
 rsync
 s-nail
+sbctl
 sddm
 sg3_utils
 shelly

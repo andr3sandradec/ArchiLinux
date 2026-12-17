@@ -55,7 +55,7 @@ binds {
 
     // ─── Window Movement and Focus ───
     Mod+Q                               { close-window; }
-    Alt+F4                              { close-window; }
+    Alt+F4                              hotkey-overlay-title="Cerrar ventana (o menú Apagar en el escritorio)" { spawn-sh "python3 /home/andresa/.config/niri/scripts/alt_f4.py"; }
 
     Mod+Left                            { focus-column-left; }
     Mod+H                               { focus-column-left; }
