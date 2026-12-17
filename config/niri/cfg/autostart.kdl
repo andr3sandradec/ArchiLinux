@@ -5,6 +5,8 @@
     spawn-sh-at-startup "LD_PRELOAD=/usr/lib/libgtk4-layer-shell.so python3 /home/andresa/.config/niri/scripts/desktop_icons.py"
     spawn-sh-at-startup "LD_PRELOAD=/usr/lib/libgtk4-layer-shell.so python3 /home/andresa/.config/niri/scripts/audio_line.py"
     spawn-sh-at-startup "LD_PRELOAD=/usr/lib/libgtk4-layer-shell.so python3 /home/andresa/.config/niri/scripts/ps5_notifications.py"
+    spawn-sh-at-startup "LD_PRELOAD=/usr/lib/libgtk4-layer-shell.so python3 /home/andresa/.config/niri/scripts/start_menu.py --daemon"
+    spawn-sh-at-startup "python3 /home/andresa/.config/niri/scripts/settings_app.py --daemon"
     spawn-sh-at-startup "python3 /home/andresa/.config/niri/scripts/minimize.py daemon"
     spawn-sh-at-startup "python3 /home/andresa/.config/niri/scripts/wallpaper_picker.py apply"
     spawn-sh-at-startup "amixer -c Microphone cset name='Mic Playback Switch' off && amixer -c Microphone cset name='Mic Playback Volume' 0"

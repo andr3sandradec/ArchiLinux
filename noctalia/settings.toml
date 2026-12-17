@@ -6,7 +6,7 @@ center = [ "hand_menu", "taskbar" ]
 color = "error"
 contact_shadow = true
 enabled = true
-end = [ "tray", "notifications", "clipboard", "network", "bluetooth", "volume", "brightness", "clock", "control-center" ]
+end = [ "tray", "screenshot_btn", "network", "volume", "control-center", "clock", "notifications" ]
 layer = "top"
 margin_edge = 0
 margin_ends = 0
@@ -14,7 +14,7 @@ position = "bottom"
 radius = 0
 reserve_space = true
 scale = 1.0500000081956387
-start = [ "session", "wallpaper" ]
+start = [ "session", "launcher", "wallpaper" ]
 thickness = 48
 
 [desktop_widgets]
@@ -271,6 +271,20 @@ tooltip = "Inicio y Opciones (Clic izq: Menú Inicio · Clic der: Configuración
 type = "custom_button"
 
     [widget.hand_menu.actions]
-    left = "exec LD_PRELOAD=/usr/lib/libgtk4-layer-shell.so python3 /home/andresa/.config/niri/scripts/start_menu.py"
+    left = "exec python3 /home/andresa/.config/niri/scripts/start_menu.py toggle"
     right = "exec python3 /home/andresa/.config/niri/scripts/settings_app.py"
     middle = "settings-toggle"
+
+[widget.screenshot_btn]
+icon = "camera"
+tooltip = "Capturar pantalla al portapapeles (Clic izq: Recorte rápido · Clic der: Recortar y anotar · Clic medio: Pantalla completa)"
+type = "custom_button"
+
+    [widget.screenshot_btn.actions]
+    left = "screenshot-region --copy-to-clipboard --save-to-file --freeze-screen --no-confirm-region --directory /home/andresa/Imágenes/Capturas"
+    right = "screenshot-annotate --copy-to-clipboard --save-to-file --directory /home/andresa/Imágenes/Capturas"
+    middle = "screenshot-fullscreen --copy-to-clipboard --save-to-file --directory /home/andresa/Imágenes/Capturas"
+
+[widget.clock]
+format = "{:%I:%M %p\n%d/%m/%Y}"
+type = "clock"

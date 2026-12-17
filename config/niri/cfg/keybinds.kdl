@@ -20,10 +20,14 @@ binds {
     Mod+CTRL+M                          hotkey-overlay-title="Panel completo de letras (Media Lyrics)" { spawn-sh "noctalia msg panel-toggle tranzem/media-lyrics:panel"; }
     Mod+Shift+A                         hotkey-overlay-title="Añadir aplicaciones al escritorio" { spawn-sh "python3 /home/andresa/.config/niri/scripts/app_to_desktop.py"; }
     Mod+S                               hotkey-overlay-title="Open Control Center: noctalia controlCenter" { spawn-sh "noctalia msg panel-toggle control-center"; }
-    Mod+Shift+S                         hotkey-overlay-title="Open Settings: noctalia settings" { spawn-sh "noctalia msg settings-toggle"; }
+    Mod+Alt+S                           hotkey-overlay-title="Ajustes de Noctalia" { spawn-sh "noctalia msg settings-toggle"; }
+    Mod+Shift+S                         hotkey-overlay-title="Recorte de pantalla al portapapeles (Estilo Windows)" { spawn-sh "noctalia msg screenshot-region --copy-to-clipboard --save-to-file --freeze-screen --no-confirm-region --directory /home/andresa/Imágenes/Capturas"; }
+    Print                               hotkey-overlay-title="Captura de región al portapapeles" { spawn-sh "noctalia msg screenshot-region --copy-to-clipboard --save-to-file --freeze-screen --no-confirm-region --directory /home/andresa/Imágenes/Capturas"; }
+    Ctrl+Print                          hotkey-overlay-title="Captura con anotaciones al portapapeles" { spawn-sh "noctalia msg screenshot-annotate --copy-to-clipboard --save-to-file --directory /home/andresa/Imágenes/Capturas"; }
+    Shift+Print                         hotkey-overlay-title="Captura pantalla completa al portapapeles" { spawn-sh "noctalia msg screenshot-fullscreen --copy-to-clipboard --save-to-file --directory /home/andresa/Imágenes/Capturas"; }
     Mod+CTRL+Return                     hotkey-overlay-title="Open App Launcher: noctalia launcher" { spawn-sh "noctalia msg panel-toggle launcher"; }
-    Mod+Space                           hotkey-overlay-title="Menú Inicio (Apps, Configuración y Energía)" { spawn-sh "LD_PRELOAD=/usr/lib/libgtk4-layer-shell.so python3 /home/andresa/.config/niri/scripts/start_menu.py"; }
-    F24                                 hotkey-overlay-title="Menú Inicio (Tecla Windows)" { spawn-sh "LD_PRELOAD=/usr/lib/libgtk4-layer-shell.so python3 /home/andresa/.config/niri/scripts/start_menu.py"; }
+    Mod+Space                           hotkey-overlay-title="Menú Inicio (Apps, Configuración y Energía)" { spawn-sh "python3 /home/andresa/.config/niri/scripts/start_menu.py toggle"; }
+    F24                                 hotkey-overlay-title="Menú Inicio (Tecla Windows)" { spawn-sh "python3 /home/andresa/.config/niri/scripts/start_menu.py toggle"; }
     Mod+I                               hotkey-overlay-title="Configuración del sistema (Estilo Windows)" { spawn-sh "python3 /home/andresa/.config/niri/scripts/settings_app.py"; }
     Mod+G                               hotkey-overlay-title="GitHub Hub (Repositorios y Cuentas)" { spawn-sh "python3 /home/andresa/.config/niri/scripts/github_hub.py"; }
     Mod+ALT+L                           hotkey-overlay-title="Lock Screen: noctalia lock" { spawn-sh "noctalia msg session lock"; }

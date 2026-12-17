@@ -1,17 +1,50 @@
 #!/usr/bin/env python3
-"""Windows 11-inspired System Settings app for CachyOS + Niri (GTK4).
+"""Ultra-fast Windows 11-inspired System Settings app for CachyOS + Niri (GTK4).
 
-Fast startup architecture:
-- Presents the window IMMEDIATELY with a smooth animated spinning gear splash
-- Fetches live system stats (network, bluetooth, audio, disks, git) on a background thread
-- Lazily builds secondary tabs on first visit so navigation feels instant
+Zero-lag architecture:
+- Supports `--daemon` preloading at login (stays warm & hidden; opens in ~15ms via Unix socket!)
+- Fetches ALL live tab data (Network, IP, Bluetooth, Audio, Time, Git) in parallel on background threads
+- NEVER runs subprocesses on the GTK main thread -> clicking tabs rapidly NEVER freezes!
+- Smooth Cairo-drawn spinning crimson gear shown if cold-started before preload completes
 """
 
+import os
+import socket
+import sys
+
+SOCK_PATH = "/tmp/niri_settings.sock"
+
+
+def try_wake_daemon(msg: str) -> bool:
+    if not os.path.exists(SOCK_PATH):
+        return False
+    try:
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        s.settimeout(0.35)
+        s.connect(SOCK_PATH)
+        s.sendall(msg.encode("utf-8"))
+        s.close()
+        return True
+    except Exception:
+        try:
+            os.remove(SOCK_PATH)
+        except OSError:
+            pass
+        return False
+
+
+if "--daemon" in sys.argv:
+    if try_wake_daemon("noop"):
+        raise SystemExit(0)
+else:
+    target_page = sys.argv[1] if len(sys.argv) > 1 and not sys.argv[1].startswith("-") else "home"
+    if try_wake_daemon(f"show:{target_page}"):
+        raise SystemExit(0)
+
+from concurrent.futures import ThreadPoolExecutor
 import getpass
 import math
-import os
 import shutil
-import socket
 import subprocess
 import threading
 import gi
@@ -19,7 +52,7 @@ import gi
 gi.require_version("Gtk", "4.0")
 gi.require_version("Gdk", "4.0")
 
-from gi.repository import Gdk, GLib, Gtk
+from gi.repository import Gdk, Gio, GLib, Gtk
 
 SCRIPTS_DIR = os.path.expanduser("~/.config/niri/scripts")
 DISPLAY_KDL = os.path.expanduser("~/.config/niri/cfg/display.kdl")
@@ -213,7 +246,7 @@ scale trough highlight {
 """
 
 
-def run_cmd(cmd: list[str], timeout: float = 1.8) -> str:
+def run_cmd(cmd: list[str], timeout: float = 1.6) -> str:
     try:
         return subprocess.check_output(cmd, text=True, stderr=subprocess.DEVNULL, timeout=timeout).strip()
     except Exception:
@@ -239,47 +272,79 @@ def get_disk_usage(path: str) -> tuple[float, float, float]:
         return 0.0, 0.0, 0.0
 
 
-def get_network_status() -> tuple[str, str]:
-    out = run_cmd(["nmcli", "-t", "-f", "NAME,TYPE,DEVICE,STATE", "con", "show", "--active"])
-    for line in out.splitlines():
-        parts = line.split(":")
-        if len(parts) >= 4 and parts[1] != "loopback":
-            return parts[0], f"Conectada ({parts[2]})"
-    return "Sin conexión", "Desconectada"
+def fetch_all_live_data() -> dict:
+    """Fetch every tab's live system data IN PARALLEL on background threads."""
+    def f_net():
+        out = run_cmd(["nmcli", "-t", "-f", "NAME,TYPE,DEVICE,STATE", "con", "show", "--active"])
+        for line in out.splitlines():
+            parts = line.split(":")
+            if len(parts) >= 4 and parts[1] != "loopback":
+                return parts[0], f"Conectada ({parts[2]})"
+        return "Sin conexión", "Desconectada"
 
+    def f_ip():
+        return run_cmd(["bash", "-c", "ip -4 -o addr show scope global | awk '{print $4}' | head -n 1"]) or "Sin IP"
 
-def get_bluetooth_powered() -> bool:
-    return "Powered: yes" in run_cmd(["bluetoothctl", "show"])
+    def f_bt():
+        powered = "Powered: yes" in run_cmd(["bluetoothctl", "show"])
+        out = run_cmd(["bluetoothctl", "devices", "Paired"])
+        conn = run_cmd(["bluetoothctl", "devices", "Connected"])
+        devs = []
+        for line in out.splitlines():
+            if line.startswith("Device "):
+                parts = line.split(" ", 2)
+                if len(parts) == 3:
+                    devs.append((parts[1], parts[2], parts[1] in conn))
+        return powered, devs
 
+    def f_vol():
+        out = run_cmd(["wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"])
+        muted = "[MUTED]" in out
+        vol = 50
+        for tok in out.split():
+            try:
+                vol = int(round(float(tok) * 100))
+                break
+            except ValueError:
+                pass
+        return max(0, min(150, vol)), muted
 
-def get_bluetooth_devices() -> list[tuple[str, str, bool]]:
-    out = run_cmd(["bluetoothctl", "devices", "Paired"])
-    conn = run_cmd(["bluetoothctl", "devices", "Connected"])
-    devices = []
-    for line in out.splitlines():
-        if line.startswith("Device "):
-            parts = line.split(" ", 2)
-            if len(parts) == 3:
-                mac, name = parts[1], parts[2]
-                devices.append((mac, name, mac in conn))
-    return devices
+    def f_time():
+        return run_cmd(["timedatectl"]) or "Locale: es_CO.UTF-8"
 
+    def f_git():
+        return run_cmd(["git", "-C", REPO_DIR, "log", "-1", "--format=%h · %ci · %s"]) or "Repositorio listo"
 
-def get_volume_percent() -> tuple[int, bool]:
-    out = run_cmd(["wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"])
-    muted = "[MUTED]" in out
-    vol = 50
-    for tok in out.split():
-        try:
-            vol = int(round(float(tok) * 100))
-            break
-        except ValueError:
-            pass
-    return max(0, min(150, vol)), muted
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        fut_net = ex.submit(f_net)
+        fut_ip = ex.submit(f_ip)
+        fut_bt = ex.submit(f_bt)
+        fut_vol = ex.submit(f_vol)
+        fut_time = ex.submit(f_time)
+        fut_git = ex.submit(f_git)
+
+        net_name, net_state = fut_net.result()
+        bt_on, bt_devs = fut_bt.result()
+        vol_val, vol_muted = fut_vol.result()
+
+        return {
+            "net_name": net_name,
+            "net_state": net_state,
+            "ip_addr": fut_ip.result(),
+            "bt_on": bt_on,
+            "bt_devs": bt_devs,
+            "vol_val": vol_val,
+            "vol_muted": vol_muted,
+            "time_info": fut_time.result(),
+            "git_commit": fut_git.result(),
+            "disks": [
+                ("SO (CachyOS)", get_disk_usage("/")),
+                ("Disco Local D (240 GB)", get_disk_usage("/mnt/Crucial240")),
+            ],
+        }
 
 
 def get_fast_identity() -> dict:
-    """Instant pure-file reads (< 2ms, zero subprocesses)."""
     user = getpass.getuser()
     host = socket.gethostname()
     cpu = "AMD Ryzen"
@@ -372,7 +437,7 @@ class SpinningGearWidget(Gtk.DrawingArea):
     def _tick(self):
         if not self._running:
             return False
-        self.angle = (self.angle + 0.055) % (math.tau)
+        self.angle = (self.angle + 0.06) % math.tau
         self.queue_draw()
         return True
 
@@ -383,7 +448,6 @@ class SpinningGearWidget(Gtk.DrawingArea):
         hole_r = outer_r * 0.34
         teeth = 8
 
-        # Subtle crimson glow ring
         cr.arc(cx, cy, outer_r * 1.05, 0, math.tau)
         cr.set_source_rgba(0.86, 0.08, 0.24, 0.14)
         cr.fill()
@@ -414,10 +478,9 @@ class SpinningGearWidget(Gtk.DrawingArea):
                     cr.line_to(px, py)
         cr.close_path()
 
-        # Punch center hole using even-odd fill
         cr.new_sub_path()
         cr.arc(0, 0, hole_r, 0, math.tau)
-        cr.set_fill_rule(1)  # CAIRO_FILL_RULE_EVEN_ODD
+        cr.set_fill_rule(1)
         cr.set_source_rgba(0.92, 0.12, 0.28, 0.96)
         cr.fill_preserve()
         cr.set_source_rgba(1.0, 0.40, 0.52, 0.9)
@@ -427,14 +490,24 @@ class SpinningGearWidget(Gtk.DrawingArea):
 
 
 class SettingsApp(Gtk.Application):
-    def __init__(self, initial_page: str = "home"):
-        super().__init__(application_id="local.niri.WinSettings")
+    def __init__(self, initial_page: str = "home", start_hidden: bool = False):
+        super().__init__(
+            application_id="local.niri.WinSettingsDaemon",
+            flags=Gio.ApplicationFlags.NON_UNIQUE,
+        )
         self.initial_page = initial_page
+        self.start_hidden = start_hidden
         self.sys = get_fast_identity()
-        self.home_data = {
+        self.live = {
             "net_name": "Red local",
             "net_state": "Conectada",
+            "ip_addr": "...",
             "bt_on": False,
+            "bt_devs": [],
+            "vol_val": 60,
+            "vol_muted": False,
+            "time_info": "Locale: es_CO.UTF-8",
+            "git_commit": "Repositorio listo",
             "disks": [
                 ("SO (CachyOS)", get_disk_usage("/")),
                 ("Disco Local D (240 GB)", get_disk_usage("/mnt/Crucial240")),
@@ -448,6 +521,8 @@ class SettingsApp(Gtk.Application):
         self.gear: SpinningGearWidget | None = None
         self.search_items: list[tuple[str, str, str]] = []
         self.win: Gtk.Window | None = None
+        self.ready = False
+        self.srv_sock = None
 
     def ensure_page_built(self, page_id: str):
         if page_id in self.built_pages or self.stack is None:
@@ -487,7 +562,6 @@ class SettingsApp(Gtk.Application):
         sc.set_child(box)
         return sc, box
 
-    # ── Page 1: Inicio ────────────────────────────────────────────────────
     def build_home_page(self):
         sc, box = self.make_scroll_page("Inicio")
 
@@ -520,7 +594,7 @@ class SettingsApp(Gtk.Application):
         net_btn = Gtk.Button()
         net_btn.add_css_class("action-btn")
         net_btn.set_valign(Gtk.Align.CENTER)
-        net_btn.set_label(f"🌐  {self.home_data['net_name']}\n{self.home_data['net_state']}")
+        net_btn.set_label(f"🌐  {self.live['net_name']}\n{self.live['net_state']}")
         net_btn.connect("clicked", lambda _b: self.switch_page("network"))
         hero.append(net_btn)
 
@@ -530,7 +604,6 @@ class SettingsApp(Gtk.Application):
         gh_top.set_label("🐙  GitHub Hub\nRepos & Cuentas")
         gh_top.connect("clicked", lambda _b: spawn(["python3", GITHUB_HUB]))
         hero.append(gh_top)
-
         box.append(hero)
 
         cols = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=16)
@@ -558,7 +631,7 @@ class SettingsApp(Gtk.Application):
         st_lbl.add_css_class("section-title")
         st_lbl.set_xalign(0.0)
         sto_card.append(st_lbl)
-        for label, (used, total, free) in self.home_data["disks"]:
+        for label, (used, total, free) in self.live["disks"]:
             if total > 0:
                 row_l = Gtk.Label(label=f"{label}:  {used:.1f} GB usados de {total:.1f} GB  ({free:.1f} GB libres)")
                 row_l.add_css_class("muted")
@@ -611,7 +684,7 @@ class SettingsApp(Gtk.Application):
         bt_lbl.set_hexpand(True)
         bt_lbl.set_xalign(0.0)
         bt_sw = Gtk.Switch()
-        bt_sw.set_active(self.home_data["bt_on"])
+        bt_sw.set_active(self.live["bt_on"])
         bt_sw.connect("notify::active", lambda s, _p: spawn(["bluetoothctl", "power", "on" if s.get_active() else "off"]))
         bt_row.append(bt_lbl)
         bt_row.append(bt_sw)
@@ -628,7 +701,6 @@ class SettingsApp(Gtk.Application):
         box.append(cols)
         return sc
 
-    # ── Page 2: Sistema ───────────────────────────────────────────────────
     def build_system_page(self):
         sc, box = self.make_scroll_page("Sistema")
 
@@ -639,7 +711,7 @@ class SettingsApp(Gtk.Application):
         vt.set_xalign(0.0)
         vol_card.append(vt)
 
-        vol_val, muted = get_volume_percent()
+        vol_val, muted = self.live["vol_val"], self.live["vol_muted"]
         vrow = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
         vlbl = Gtk.Label(label=f"{vol_val}%")
         vlbl.set_size_request(44, -1)
@@ -710,7 +782,7 @@ class SettingsApp(Gtk.Application):
         lbl.set_hexpand(True)
         lbl.set_xalign(0.0)
         sw = Gtk.Switch()
-        sw.set_active(get_bluetooth_powered())
+        sw.set_active(self.live["bt_on"])
         sw.connect("notify::active", lambda s, _p: spawn(["bluetoothctl", "power", "on" if s.get_active() else "off"]))
         row.append(lbl)
         row.append(sw)
@@ -723,7 +795,7 @@ class SettingsApp(Gtk.Application):
         card.append(panel_btn)
         box.append(card)
 
-        devs = get_bluetooth_devices()
+        devs = self.live["bt_devs"]
         dev_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         dev_card.add_css_class("card")
         dt = Gtk.Label(label="Dispositivos emparejados")
@@ -754,14 +826,12 @@ class SettingsApp(Gtk.Application):
 
     def build_network_page(self):
         sc, box = self.make_scroll_page("Red e Internet")
-        net_name, net_state = get_network_status()
-        ip_addr = run_cmd(["bash", "-c", "ip -4 -o addr show scope global | awk '{print $4}' | head -n 1"]) or "Sin IP"
         card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         card.add_css_class("card-hero")
-        nt = Gtk.Label(label=f"🌐  {net_name}")
+        nt = Gtk.Label(label=f"🌐  {self.live['net_name']}")
         nt.add_css_class("section-title")
         nt.set_xalign(0.0)
-        ns = Gtk.Label(label=f"Estado: {net_state}  ·  IP local: {ip_addr}")
+        ns = Gtk.Label(label=f"Estado: {self.live['net_state']}  ·  IP local: {self.live['ip_addr']}")
         ns.add_css_class("muted")
         ns.set_xalign(0.0)
         card.append(nt)
@@ -810,13 +880,12 @@ class SettingsApp(Gtk.Application):
 
     def build_time_page(self):
         sc, box = self.make_scroll_page("Hora e idioma")
-        td = run_cmd(["timedatectl"])
         card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         card.add_css_class("card")
         t = Gtk.Label(label="🕒  Fecha, hora y zona horaria")
         t.add_css_class("section-title")
         t.set_xalign(0.0)
-        info = Gtk.Label(label=td or "Locale: es_CO.UTF-8")
+        info = Gtk.Label(label=self.live["time_info"])
         info.add_css_class("muted")
         info.set_xalign(0.0)
         info.set_selectable(True)
@@ -875,8 +944,7 @@ class SettingsApp(Gtk.Application):
         gs.set_xalign(0.0)
         gs.set_selectable(True)
 
-        last_commit = run_cmd(["git", "-C", REPO_DIR, "log", "-1", "--format=%h · %ci · %s"]) or "Repositorio listo"
-        status_lbl = Gtk.Label(label=f"Último respaldo local: {last_commit}")
+        status_lbl = Gtk.Label(label=f"Último respaldo local: {self.live['git_commit']}")
         status_lbl.add_css_class("accent-text")
         status_lbl.set_xalign(0.0)
 
@@ -903,8 +971,22 @@ class SettingsApp(Gtk.Application):
         box.append(gh_card)
         return sc
 
+    def rebuild_all_pages(self):
+        if self.stack is None:
+            return
+        ch = self.stack.get_first_child()
+        while ch is not None:
+            nxt = ch.get_next_sibling()
+            self.stack.remove(ch)
+            ch = nxt
+        self.built_pages.clear()
+        for pid in self.builders:
+            self.ensure_page_built(pid)
+
     def _finish_loading(self, data: dict):
-        self.home_data.update(data)
+        self.live.update(data)
+        self.rebuild_all_pages()
+        self.ready = True
         target = self.initial_page if self.initial_page in self.builders else "home"
         self.switch_page(target)
         if self.outer_stack is not None:
@@ -913,16 +995,45 @@ class SettingsApp(Gtk.Application):
             self.gear.stop()
         return False
 
-    def _bg_load(self):
-        net_name, net_state = get_network_status()
-        bt_on = get_bluetooth_powered()
-        data = {"net_name": net_name, "net_state": net_state, "bt_on": bt_on}
-        GLib.idle_add(self._finish_loading, data)
+    def trigger_bg_refresh(self):
+        def worker():
+            data = fetch_all_live_data()
+            GLib.idle_add(self._finish_loading, data)
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def start_socket_listener(self):
+        try:
+            if os.path.exists(SOCK_PATH):
+                os.remove(SOCK_PATH)
+        except OSError:
+            pass
+        srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        srv.bind(SOCK_PATH)
+        srv.listen(8)
+        srv.setblocking(False)
+        self.srv_sock = srv
+
+        def on_conn(_fd, _cond):
+            try:
+                conn, _ = srv.accept()
+                msg = conn.recv(64).decode("utf-8", errors="ignore").strip()
+                conn.close()
+                if msg.startswith("show:"):
+                    page = msg.split(":", 1)[1] or "home"
+                    if self.ready and page in self.builders:
+                        self.switch_page(page)
+                    if self.win is not None:
+                        self.win.set_visible(True)
+                        self.win.present()
+            except Exception:
+                pass
+            return True
+
+        GLib.io_add_watch(srv.fileno(), GLib.IO_IN, on_conn)
 
     def do_activate(self):
-        if self.win is not None:
-            self.win.present()
-            return
+        self.hold()
 
         provider = Gtk.CssProvider()
         provider.load_from_data(CSS)
@@ -936,18 +1047,23 @@ class SettingsApp(Gtk.Application):
         win.set_title("Configuración")
         win.set_default_size(1120, 720)
         win.add_css_class("win-settings")
+
+        def on_close(_w):
+            win.set_visible(False)
+            # Silently refresh live metrics in background while hidden so next open is instant + fresh
+            threading.Thread(target=lambda: self.live.update(fetch_all_live_data()), daemon=True).start()
+            return True
+
+        win.connect("close-request", on_close)
         self.win = win
 
         outer = Gtk.Stack()
         outer.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
-        outer.set_transition_duration(180)
+        outer.set_transition_duration(160)
         self.outer_stack = outer
 
-        # ── Splash screen with spinning gear (visible immediately!) ──
         splash = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
         splash.add_css_class("splash-box")
-        splash.set_halign(Gtk.Align.FILL)
-        splash.set_valign(Gtk.Align.FILL)
         splash.set_hexpand(True)
         splash.set_vexpand(True)
 
@@ -967,7 +1083,6 @@ class SettingsApp(Gtk.Application):
         splash.append(center_box)
         outer.add_named(splash, "splash")
 
-        # ── Main UI shell (built lightly, pages load lazily!) ──
         root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
 
         topbar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
@@ -1037,7 +1152,7 @@ class SettingsApp(Gtk.Application):
 
         stack = Gtk.Stack()
         stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
-        stack.set_transition_duration(100)
+        stack.set_transition_duration(80)
         stack.set_hexpand(True)
         stack.set_vexpand(True)
         self.stack = stack
@@ -1055,7 +1170,6 @@ class SettingsApp(Gtk.Application):
             self.builders[pid] = builder
             self.search_items.append((pid, label.lower(), keywords.lower()))
 
-        # Extra direct launcher button in sidebar for GitHub Hub
         sep = Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL)
         sep.set_margin_top(6)
         sep.set_margin_bottom(6)
@@ -1087,13 +1201,17 @@ class SettingsApp(Gtk.Application):
 
         outer.set_visible_child_name("splash")
         win.set_child(outer)
-        win.present()
+        self.start_socket_listener()
 
-        threading.Thread(target=self._bg_load, daemon=True).start()
+        if self.start_hidden:
+            win.set_visible(False)
+        else:
+            win.present()
+
+        self.trigger_bg_refresh()
 
 
 if __name__ == "__main__":
-    import sys
-
-    page = sys.argv[1] if len(sys.argv) > 1 else "home"
-    SettingsApp(page).run(None)
+    start_hidden = "--daemon" in sys.argv
+    page = sys.argv[1] if len(sys.argv) > 1 and not sys.argv[1].startswith("-") else "home"
+    SettingsApp(page, start_hidden=start_hidden).run(None)
