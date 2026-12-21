@@ -11,6 +11,8 @@ binds {
 
     // ─── Applications ───
     Mod+Return                          hotkey-overlay-title="Open Terminal: Alacritty" { spawn "alacritty"; }
+    Mod+Period                          hotkey-overlay-title="Open Terminal: Alacritty (Super + .)" { spawn "alacritty"; }
+    Mod+KP_Decimal                      hotkey-overlay-title="Open Terminal: Alacritty (Super + Num .)" { spawn "alacritty"; }
     Mod+B                               hotkey-overlay-title="Open Browser: firefox" { spawn "firefox"; }
 
     // --- Noctalia ---
@@ -61,9 +63,9 @@ binds {
     Mod+H                               { focus-column-left; }
     Mod+Right                           { focus-column-right; }
     Mod+L                               { focus-column-right; }
-    Mod+Up                              { focus-window-up; }
+    Mod+Up                              hotkey-overlay-title="Maximizar ventana (Windows 11 Super + ↑)" { spawn-sh "python3 /home/andresa/.config/niri/scripts/minimize.py win-up"; }
     Mod+K                               { focus-window-up; }
-    Mod+Down                            { focus-window-down; }
+    Mod+Down                            hotkey-overlay-title="Restaurar o Minimizar ventana (Windows 11 Super + ↓)" { spawn-sh "python3 /home/andresa/.config/niri/scripts/minimize.py win-down"; }
     Mod+J                               { focus-window-down; }
 
     Mod+CTRL+Left                       { move-column-left; }
@@ -95,7 +97,7 @@ binds {
     Mod+BracketRight                    { consume-or-expel-window-right; }
 
     Mod+Comma                           { consume-window-into-column; }
-    Mod+Period                          { expel-window-from-column; }
+    Mod+Shift+Period                    { expel-window-from-column; }
 
     Mod+R                               { switch-preset-column-width; }
     Mod+Shift+R                         { switch-preset-column-width-back; }
@@ -141,8 +143,10 @@ binds {
     Mod+CTRL+9                          { move-column-to-workspace 9; }
 
     Mod+TAB                             { focus-workspace-previous; }
+    Mod+D                               hotkey-overlay-title="Mostrar escritorio / Restaurar todo (Windows 11 Super + D)" { spawn-sh "python3 /home/andresa/.config/niri/scripts/minimize.py show-desktop"; }
     Mod+N                               hotkey-overlay-title="Minimizar ventana" { spawn-sh "python3 /home/andresa/.config/niri/scripts/minimize.py hide"; }
     Mod+Shift+N                         hotkey-overlay-title="Restaurar ventana minimizada" { spawn-sh "python3 /home/andresa/.config/niri/scripts/minimize.py restore"; }
+    Mod+Shift+D                         hotkey-overlay-title="Elegir ventana minimizada para restaurar" { spawn-sh "python3 /home/andresa/.config/niri/scripts/minimize.py restore-pick"; }
     Mod+MouseBack                       hotkey-overlay-title="Minimizar ventana (Super + botón lateral)" { spawn-sh "python3 /home/andresa/.config/niri/scripts/minimize.py hide"; }
     Alt+MouseRight                      hotkey-overlay-title="Menú rápido de ventana (Minimizar, Recargar, Cerrar)" { spawn-sh "LD_PRELOAD=/usr/lib/libgtk4-layer-shell.so python3 /home/andresa/.config/niri/scripts/window_menu.py"; }
 

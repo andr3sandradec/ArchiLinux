@@ -1,21 +1,21 @@
 config_version = 20
 
 [bar.default]
-background_opacity = 0.7099999841302633
+background_opacity = 0.88
 center = [ "hand_menu", "taskbar" ]
-color = "error"
+color = "on_surface"
 contact_shadow = true
 enabled = true
-end = [ "tray", "screenshot_btn", "network", "bluetooth", "volume", "control-center", "clock", "notifications" ]
+end = [ "tray", "minimize_btn", "screenshot_btn", "network", "bluetooth", "volume", "control-center", "clock", "notifications", "show_desktop" ]
 layer = "top"
 margin_edge = 0
 margin_ends = 0
 position = "bottom"
 radius = 0
 reserve_space = true
-scale = 1.0500000081956387
-start = [ "session", "launcher", "wallpaper" ]
-thickness = 52
+scale = 1.0
+start = []
+thickness = 48
 
 [desktop_widgets]
 schema_version = 2
@@ -109,10 +109,10 @@ widget_order = [
     type = "tranzem/media-lyrics:desktop"
 
         [desktop_widgets.widget.desktop-widget-0000000000000007.settings]
-        active_color = "#dc143c"
+        active_color = "#60cdff"
         background = true
-        background_opacity = 0.78
-        background_radius = 18.0
+        background_opacity = 0.82
+        background_radius = 12.0
         color = "#ffffff"
         cover_bleed = true
         font_size = 18
@@ -245,50 +245,45 @@ screen_time_enabled = true
 
 [theme]
 builtin = "Ayu"
-community_palette = "Occult Umbral"
+community_palette = "Windows 11 Dark"
 mode = "dark"
 source = "community"
 wallpaper_scheme = "m3-content"
 
-[widget.taskbar]
-active_indicator_color = "error"
-group_by_workspace = false
-icon_scale = 1.65
-item_spacing = 8
-pinned = [
-    "antigravity",
-    "com.heroicgameslauncher.hgl",
-    "steam",
-    "com.microsoft.Edge",
-    "spotify-launcher",
-    "org.gnome.Nautilus"
-]
-pinned_opacity = 0.35
-prefer_symbolic_icons = false
-show_active_indicator = true
-type = "taskbar"
+[wallpaper.default]
+path = "/home/andresa/Imágenes/Wallpapers/win11-bloom-dark.png"
 
-[widget.network]
-display_mode = "icon_only"
-type = "network"
+[wallpaper.last]
+path = "/home/andresa/Imágenes/Wallpapers/win11-bloom-dark.png"
+
+[wallpaper.monitors.HDMI-A-1]
+path = "/home/andresa/Imágenes/Wallpapers/win11-bloom-dark.png"
+
+[wallpaper.monitors.HDMI-A-2]
+path = "/home/andresa/Imágenes/Wallpapers/win11-bloom-dark.png"
 
 [widget.bluetooth]
 display_mode = "icon_only"
 type = "bluetooth"
 
-[widget.volume]
-display_mode = "icon_only"
-type = "volume"
+[widget.clock]
+format = """{:%I:%M %p
+%d/%m/%Y}"""
+type = "clock"
 
 [widget.hand_menu]
-icon = "hand-love-you"
-tooltip = "Inicio y Opciones (Clic izq: Menú Inicio · Clic der: Configuración · Clic medio: Ajustes Noctalia)"
+icon = "brand-windows"
+tooltip = "Inicio (Clic izq: Menú Inicio · Clic der: Configuración · Clic medio: Ajustes Noctalia)"
 type = "custom_button"
 
     [widget.hand_menu.actions]
     left = "exec python3 /home/andresa/.config/niri/scripts/start_menu.py toggle"
-    right = "exec python3 /home/andresa/.config/niri/scripts/settings_app.py"
     middle = "settings-toggle"
+    right = "exec python3 /home/andresa/.config/niri/scripts/settings_app.py"
+
+[widget.network]
+display_mode = "icon_only"
+type = "network"
 
 [widget.screenshot_btn]
 icon = "camera"
@@ -297,9 +292,46 @@ type = "custom_button"
 
     [widget.screenshot_btn.actions]
     left = "screenshot-region --copy-to-clipboard --save-to-file --freeze-screen --no-confirm-region --directory /home/andresa/Imágenes/Capturas"
-    right = "screenshot-annotate --copy-to-clipboard --save-to-file --directory /home/andresa/Imágenes/Capturas"
     middle = "screenshot-fullscreen --copy-to-clipboard --save-to-file --directory /home/andresa/Imágenes/Capturas"
+    right = "screenshot-annotate --copy-to-clipboard --save-to-file --directory /home/andresa/Imágenes/Capturas"
 
-[widget.clock]
-format = "{:%I:%M %p\n%d/%m/%Y}"
-type = "clock"
+[widget.taskbar]
+active_indicator_color = "primary"
+group_by_workspace = false
+icon_scale = 1.45
+item_spacing = 6
+pinned = [
+    "org.gnome.Nautilus",
+    "com.microsoft.Edge",
+    "spotify-launcher",
+    "steam",
+    "com.heroicgameslauncher.hgl",
+    "antigravity"
+]
+pinned_opacity = 0.88
+prefer_symbolic_icons = false
+show_active_indicator = true
+type = "taskbar"
+
+[widget.minimize_btn]
+icon = "minus"
+tooltip = "Minimizar ventana (Clic izq: Minimizar activa · Clic der: Ver minimizadas · Clic medio: Restaurar última)"
+type = "custom_button"
+
+    [widget.minimize_btn.actions]
+    left = "exec python3 /home/andresa/.config/niri/scripts/minimize.py hide"
+    middle = "exec python3 /home/andresa/.config/niri/scripts/minimize.py restore"
+    right = "exec python3 /home/andresa/.config/niri/scripts/minimize.py restore-pick"
+
+[widget.show_desktop]
+icon = "layout-bottombar-collapse"
+tooltip = "Mostrar escritorio (Clic izq: Minimizar/Restaurar todo · Clic der: Restaurar todo)"
+type = "custom_button"
+
+    [widget.show_desktop.actions]
+    left = "exec python3 /home/andresa/.config/niri/scripts/minimize.py show-desktop"
+    right = "exec python3 /home/andresa/.config/niri/scripts/minimize.py restore-all"
+
+[widget.volume]
+display_mode = "icon_only"
+type = "volume"

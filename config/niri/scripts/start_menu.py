@@ -86,66 +86,68 @@ window.start-backdrop, window.start-backdrop.background {
     box-shadow: none;
 }
 .start-panel {
-    background-color: rgba(11, 11, 16, 0.96);
+    background-color: rgba(32, 32, 32, 0.95);
     color: #ffffff;
-    border: 1px solid #dc143c;
-    border-radius: 16px;
-    box-shadow: 0 16px 44px rgba(0, 0, 0, 0.80);
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    border-radius: 12px;
+    box-shadow: 0 16px 48px rgba(0, 0, 0, 0.65);
 }
 .start-header {
-    padding: 18px 20px 10px 20px;
+    padding: 18px 22px 10px 22px;
 }
 entry.start-search {
-    background-color: #181822;
+    background-color: #2b2b2b;
     color: #ffffff;
-    border: 1px solid rgba(220, 20, 60, 0.45);
-    border-bottom: 2px solid #dc143c;
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    border-bottom: 2px solid #60cdff;
     border-radius: 20px;
     padding: 9px 16px;
     font-size: 14px;
 }
 entry.start-search:focus {
-    border-color: #ff2e55;
+    background-color: #1f1f1f;
+    border-color: rgba(96, 205, 255, 0.55);
+    border-bottom: 2px solid #60cdff;
 }
 .section-hdr {
-    font-size: 12px;
+    font-size: 13px;
     font-weight: 700;
-    color: #b4b4c2;
-    padding: 2px 22px 6px 22px;
+    color: #e8e8e8;
+    padding: 4px 24px 6px 24px;
 }
 button.app-tile {
     background: transparent;
     border: 1px solid transparent;
-    border-radius: 10px;
+    border-radius: 6px;
     padding: 8px 6px;
     color: #ffffff;
     min-width: 96px;
     min-height: 86px;
 }
 button.app-tile:hover {
-    background-color: rgba(220, 20, 60, 0.24);
-    border-color: rgba(220, 20, 60, 0.65);
+    background-color: rgba(255, 255, 255, 0.07);
+    border-color: rgba(255, 255, 255, 0.08);
 }
 .tile-lbl {
     font-size: 11px;
-    font-weight: 500;
-    color: #f3f3f7;
+    font-weight: 400;
+    color: #f3f3f3;
 }
 .start-footer {
-    background-color: rgba(18, 18, 25, 0.96);
-    border-top: 1px solid rgba(220, 20, 60, 0.30);
-    border-bottom-left-radius: 15px;
-    border-bottom-right-radius: 15px;
-    padding: 10px 18px;
+    background-color: rgba(24, 24, 24, 0.96);
+    border-top: 1px solid rgba(255, 255, 255, 0.07);
+    border-bottom-left-radius: 11px;
+    border-bottom-right-radius: 11px;
+    padding: 10px 22px;
 }
 .avatar-sm {
-    background-color: #dc143c;
+    background-color: #0067c0;
     color: #ffffff;
     border-radius: 999px;
     min-width: 32px;
     min-height: 32px;
     font-size: 12px;
-    font-weight: 800;
+    font-weight: 700;
 }
 .footer-name {
     font-size: 13px;
@@ -153,51 +155,53 @@ button.app-tile:hover {
     color: #ffffff;
 }
 button.footer-btn {
-    background-color: rgba(255, 255, 255, 0.06);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 8px;
+    background-color: transparent;
+    border: 1px solid transparent;
+    border-radius: 6px;
     color: #ffffff;
     padding: 6px 12px;
     font-size: 12px;
-    font-weight: 600;
+    font-weight: 500;
 }
 button.footer-btn:hover {
-    background-color: rgba(220, 20, 60, 0.35);
-    border-color: #dc143c;
+    background-color: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.08);
 }
 button.power-btn {
-    background-color: #dc143c;
-    border: none;
-    border-radius: 8px;
+    background-color: rgba(255, 255, 255, 0.07);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: 6px;
     color: #ffffff;
     padding: 6px 14px;
     font-size: 13px;
-    font-weight: 700;
+    font-weight: 600;
 }
 button.power-btn:hover {
-    background-color: #ff1e4d;
+    background-color: rgba(96, 205, 255, 0.22);
+    border-color: rgba(96, 205, 255, 0.55);
 }
 popover.start-pop contents {
-    background-color: #0b0b10;
-    border: 1px solid #dc143c;
-    border-radius: 12px;
+    background-color: #2c2c2c;
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    border-radius: 8px;
     padding: 6px;
     color: #ffffff;
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55);
 }
 button.pop-item {
     background: transparent;
     border: none;
-    border-radius: 8px;
+    border-radius: 5px;
     color: #ffffff;
     padding: 8px 14px;
     font-size: 13px;
-    font-weight: 500;
+    font-weight: 400;
 }
 button.pop-item:hover {
-    background-color: rgba(220, 20, 60, 0.38);
+    background-color: rgba(255, 255, 255, 0.08);
 }
 button.pop-danger:hover {
-    background-color: #dc143c;
+    background-color: #c42b1c;
 }
 """
 
@@ -552,7 +556,7 @@ class StartMenuDaemon(Gtk.Application):
         Gtk.StyleContext.add_provider_for_display(
             Gdk.Display.get_default(),
             provider,
-            Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION,
+            Gtk.STYLE_PROVIDER_PRIORITY_USER + 1,
         )
 
         win = Gtk.Window(application=self)

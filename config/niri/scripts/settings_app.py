@@ -64,46 +64,48 @@ REPO_URL = "https://github.com/andr3sandradec/ArchiLinux.git"
 
 CSS = b"""
 window.win-settings {
-    background-color: #16161a;
-    color: #f3f3f5;
+    background-color: #202020;
+    color: #ffffff;
 }
 .splash-box {
-    background-color: #141418;
+    background-color: #202020;
 }
 .splash-title {
     font-size: 20px;
-    font-weight: 700;
+    font-weight: 600;
     color: #ffffff;
 }
 .splash-sub {
     font-size: 12px;
-    color: #9e9ea8;
+    color: #b4b4b4;
 }
 .topbar {
-    background-color: #141418;
+    background-color: #202020;
     border-bottom: 1px solid rgba(255, 255, 255, 0.06);
     padding: 10px 18px;
 }
 .app-title {
     font-size: 14px;
-    font-weight: 700;
-    color: #f0f0f4;
+    font-weight: 600;
+    color: #ffffff;
 }
 entry.search-box {
-    background-color: #202026;
+    background-color: #2b2b2b;
     color: #ffffff;
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    border-bottom: 2px solid #dc143c;
-    border-radius: 18px;
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-bottom: 2px solid #60cdff;
+    border-radius: 6px;
     padding: 6px 14px;
     font-size: 13px;
     min-width: 340px;
 }
 entry.search-box:focus {
-    border-color: #dc143c;
+    background-color: #1f1f1f;
+    border-color: rgba(96, 205, 255, 0.45);
+    border-bottom: 2px solid #60cdff;
 }
 .sidebar {
-    background-color: #141418;
+    background-color: #202020;
     border-right: 1px solid rgba(255, 255, 255, 0.06);
     padding: 14px 10px;
 }
@@ -111,137 +113,137 @@ entry.search-box:focus {
     padding: 8px 10px 16px 10px;
 }
 .avatar-circle {
-    background-color: #dc143c;
+    background-color: #0067c0;
     color: #ffffff;
     border-radius: 999px;
     min-width: 44px;
     min-height: 44px;
     font-size: 17px;
-    font-weight: 800;
+    font-weight: 700;
 }
 .profile-name {
     font-size: 14px;
-    font-weight: 700;
+    font-weight: 600;
     color: #ffffff;
 }
 .profile-sub {
     font-size: 11px;
-    color: #9e9ea8;
+    color: #b4b4b4;
 }
 button.nav-btn {
     background: transparent;
     border: none;
-    border-radius: 8px;
-    color: #e4e4ec;
+    border-radius: 6px;
+    color: #f3f3f3;
     padding: 9px 12px;
     font-size: 13px;
-    font-weight: 500;
+    font-weight: 400;
 }
 button.nav-btn:hover {
     background-color: rgba(255, 255, 255, 0.06);
 }
 button.nav-btn.active {
-    background-color: rgba(220, 20, 60, 0.22);
-    border-left: 3px solid #dc143c;
+    background-color: rgba(255, 255, 255, 0.08);
+    border-left: 3px solid #60cdff;
     color: #ffffff;
-    font-weight: 700;
+    font-weight: 600;
 }
 .content-area {
     padding: 26px 34px;
 }
 .page-title {
     font-size: 28px;
-    font-weight: 700;
+    font-weight: 600;
     color: #ffffff;
     margin-bottom: 14px;
 }
 .section-title {
     font-size: 15px;
-    font-weight: 700;
+    font-weight: 600;
     color: #ffffff;
 }
 .muted {
     font-size: 12px;
-    color: #9e9ea8;
+    color: #b4b4b4;
 }
 .accent-text {
     font-size: 12px;
     font-weight: 600;
-    color: #ff476c;
+    color: #60cdff;
 }
 .card {
-    background-color: #202026;
-    border: 1px solid rgba(255, 255, 255, 0.07);
-    border-radius: 12px;
+    background-color: #2b2b2b;
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 8px;
     padding: 16px 18px;
 }
 .card-hero {
-    background-color: #1c1c22;
-    border: 1px solid rgba(220, 20, 60, 0.35);
-    border-radius: 12px;
+    background-color: #272727;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 8px;
     padding: 16px 20px;
 }
 .pc-thumb {
-    background-color: #0b0b0f;
-    border: 2px solid #dc143c;
-    border-radius: 8px;
+    background-color: #0d1b2a;
+    border: 2px solid #60cdff;
+    border-radius: 6px;
     min-width: 112px;
     min-height: 68px;
-    color: #ff3b5c;
+    color: #60cdff;
     font-size: 12px;
     font-weight: 700;
 }
 button.row-card {
-    background-color: #202026;
-    border: 1px solid rgba(255, 255, 255, 0.07);
-    border-radius: 10px;
+    background-color: #2b2b2b;
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 6px;
     padding: 12px 16px;
     color: #ffffff;
 }
 button.row-card:hover {
-    background-color: #282831;
-    border-color: rgba(220, 20, 60, 0.50);
+    background-color: #323232;
+    border-color: rgba(255, 255, 255, 0.12);
 }
 button.action-btn {
-    background-color: #2a2a33;
-    border: 1px solid rgba(255, 255, 255, 0.10);
-    border-radius: 8px;
+    background-color: #323232;
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: 5px;
     color: #ffffff;
     padding: 7px 14px;
     font-size: 12px;
-    font-weight: 600;
+    font-weight: 500;
 }
 button.action-btn:hover {
-    background-color: #363643;
-    border-color: rgba(220, 20, 60, 0.65);
+    background-color: #3d3d3d;
+    border-color: rgba(96, 205, 255, 0.45);
 }
 button.primary-btn {
-    background-color: #dc143c;
+    background-color: #60cdff;
     border: none;
-    border-radius: 8px;
-    color: #ffffff;
+    border-radius: 5px;
+    color: #000000;
     padding: 8px 16px;
     font-size: 13px;
-    font-weight: 700;
+    font-weight: 600;
 }
 button.primary-btn:hover {
-    background-color: #ff1e4d;
+    background-color: #4cc2ff;
 }
 progressbar trough {
     background-color: rgba(255, 255, 255, 0.10);
-    border-radius: 6px;
-    min-height: 8px;
+    border-radius: 4px;
+    min-height: 6px;
 }
 progressbar progress {
-    background-color: #dc143c;
-    border-radius: 6px;
-    min-height: 8px;
+    background-color: #60cdff;
+    border-radius: 4px;
+    min-height: 6px;
 }
 switch:checked {
-    background-color: #dc143c;
+    background-color: #60cdff;
 }
 scale trough highlight {
-    background-color: #dc143c;
+    background-color: #60cdff;
 }
 """
 
@@ -449,7 +451,7 @@ class SpinningGearWidget(Gtk.DrawingArea):
         teeth = 8
 
         cr.arc(cx, cy, outer_r * 1.05, 0, math.tau)
-        cr.set_source_rgba(0.86, 0.08, 0.24, 0.14)
+        cr.set_source_rgba(0.38, 0.80, 1.0, 0.16)
         cr.fill()
 
         cr.save()
@@ -481,9 +483,9 @@ class SpinningGearWidget(Gtk.DrawingArea):
         cr.new_sub_path()
         cr.arc(0, 0, hole_r, 0, math.tau)
         cr.set_fill_rule(1)
-        cr.set_source_rgba(0.92, 0.12, 0.28, 0.96)
+        cr.set_source_rgba(0.38, 0.80, 1.0, 0.96)
         cr.fill_preserve()
-        cr.set_source_rgba(1.0, 0.40, 0.52, 0.9)
+        cr.set_source_rgba(0.60, 0.92, 1.0, 0.9)
         cr.set_line_width(1.6)
         cr.stroke()
         cr.restore()

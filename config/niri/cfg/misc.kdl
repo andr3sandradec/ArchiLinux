@@ -1,6 +1,10 @@
     // prefer-no-csd
     screenshot-path null
 
+    xwayland-satellite {
+        path "/home/andresa/.local/bin/xwayland-satellite"
+    }
+
     environment {
         ELECTRON_OZONE_PLATFORM_HINT "auto"
         QT_QPA_PLATFORM "wayland"
@@ -11,7 +15,7 @@
     }
 
     cursor {
-        xcursor-theme "capitaine-cursors"
+        xcursor-theme "Fluent-dark-cursors"
         xcursor-size 24
     }
 
@@ -36,10 +40,10 @@
         open-delay-ms 0
 
         highlight {
-            active-color "#dc143cff"
-            urgent-color "#ff2e4cff"
+            active-color "#60cdffff"
+            urgent-color "#4cc2ffff"
             padding 24
-            corner-radius 16
+            corner-radius 10
         }
 
         previews {

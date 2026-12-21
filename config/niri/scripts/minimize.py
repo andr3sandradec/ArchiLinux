@@ -1,5 +1,19 @@
 #!/usr/bin/env python3
-"""Per-monitor minimize/restore helper and Dock/Taskbar auto-restore daemon for Niri + Noctalia."""
+"""Windows 11-grade Minimize / Show Desktop / Maximize / Auto-Restore manager for Niri + Noctalia.
+
+Commands:
+  hide          Minimize focused window (moves to Noctalia's native per-monitor minimize workspace)
+  restore       Restore the most recently minimized window (LIFO)
+  restore-pick  Show picker if multiple minimized windows exist, else restore the only one
+  show-desktop  Exact Windows 11 Win+D / bottom-right corner toggle (minimize all <-> restore all)
+  minimize-all  Minimize all open windows on the focused monitor
+  restore-all   Restore all minimized windows on the focused monitor
+  win-down      Exact Windows 11 Win+Down (exit fullscreen -> unmaximize -> minimize)
+  win-up        Exact Windows 11 Win+Up (maximize floating window)
+  toggle-max    Maximize or restore focused window while keeping it floating
+  toggle-fullscreen  Toggle real fullscreen cleanly
+  daemon        Background Niri event-stream daemon for instant taskbar click-to-restore
+"""
 
 import json
 import os
@@ -10,18 +24,29 @@ import threading
 import time
 
 MIN_WS_BY_OUTPUT = {
-    "HDMI-A-2": "minimized-lg",
-    "HDMI-A-1": "minimized-side",
+    "HDMI-A-2": "noctalia-minimize-HDMI-A-2",
+    "HDMI-A-1": "noctalia-minimize-HDMI-A-1",
 }
 DEFAULT_WS_BY_OUTPUT = {
     "HDMI-A-2": "main",
     "HDMI-A-1": "side",
 }
-MIN_WS_NAMES = set(MIN_WS_BY_OUTPUT.values()) | {"minimized"}
+LEGACY_MIN_WS_NAMES = {"minimized", "minimized-lg", "minimized-side"}
 
 ORIGIN_FILE = "/tmp/niri-minimized-origins.json"
 MAX_SIZE_FILE = "/tmp/niri-maximized-sizes.json"
 FULLSCREEN_FILE = "/tmp/niri-fullscreen-ids.json"
+SHOW_DESKTOP_FILE = "/tmp/niri-show-desktop.json"
+
+
+def is_min_ws_name(name: str | None) -> bool:
+    if not name:
+        return False
+    return (
+        name in LEGACY_MIN_WS_NAMES
+        or name in MIN_WS_BY_OUTPUT.values()
+        or name.startswith("noctalia-minimize-")
+    )
 
 
 def niri_json(*args: str):
@@ -55,7 +80,9 @@ def save_json_file(path: str, data: dict):
 def get_min_ws_name_for_output(output: str | None) -> str:
     if output and output in MIN_WS_BY_OUTPUT:
         return MIN_WS_BY_OUTPUT[output]
-    return "minimized-lg"
+    if output:
+        return f"noctalia-minimize-{output}"
+    return "noctalia-minimize-HDMI-A-2"
 
 
 def get_default_ws_name_for_output(output: str | None) -> str:
@@ -64,8 +91,50 @@ def get_default_ws_name_for_output(output: str | None) -> str:
     return "main"
 
 
-def restore_window_id(win_id: int, target_ws: dict, min_ws: dict):
-    """Restore ONLY win_id back to its workspace on the same monitor and ALWAYS raise it on top."""
+def _ensure_min_workspace_exists(workspaces: list[dict], output: str | None, min_ws_name: str):
+    """Ensure the minimize workspace exists on `output` (never silently fails on single-workspace monitors)."""
+    if any(w.get("name") == min_ws_name for w in workspaces):
+        return
+    same_out = [w for w in workspaces if w.get("output") == output]
+    if len(same_out) >= 2:
+        target_ws = max(same_out, key=lambda w: w.get("idx", 0))
+        if not target_ws.get("is_active") and not target_ws.get("is_focused"):
+            niri_action("set-workspace-name", "--workspace", str(target_ws["idx"]), min_ws_name)
+
+
+def _is_window_maximized(win: dict, output: str) -> bool:
+    wid_str = str(win.get("id", ""))
+    if wid_str in load_json_file(MAX_SIZE_FILE):
+        return True
+    layout = win.get("layout") or {}
+    size = layout.get("window_size") or [0, 0]
+    if len(size) < 2:
+        return False
+    if output == "HDMI-A-1":
+        return size[0] >= 1680 and size[1] >= 890
+    return size[0] >= 1860 and size[1] >= 990
+
+
+def _is_window_fullscreen(win: dict, output: str) -> bool:
+    wid_str = str(win.get("id", ""))
+    if wid_str in load_json_file(FULLSCREEN_FILE):
+        return True
+    layout = win.get("layout") or {}
+    for key in ("tile_size", "window_size"):
+        size = layout.get(key) or [0, 0]
+        if len(size) < 2:
+            continue
+        if output == "HDMI-A-1":
+            if size[0] >= 1715 and size[1] >= 962:
+                return True
+        else:
+            if size[0] >= 1910 and size[1] >= 1068:
+                return True
+    return False
+
+
+def restore_window_id(win_id: int, target_ws: dict, min_ws: dict, focus_win: bool = True):
+    """Restore ONLY win_id back to its workspace on the same monitor and raise it on top."""
     win_id_str = str(win_id)
     min_output = min_ws.get("output")
     target_name = target_ws.get("name")
@@ -73,7 +142,7 @@ def restore_window_id(win_id: int, target_ws: dict, min_ws: dict):
 
     dest = (
         target_name
-        if (target_name and target_name not in MIN_WS_NAMES and target_output == min_output)
+        if (target_name and not is_min_ws_name(target_name) and target_output == min_output)
         else get_default_ws_name_for_output(min_output)
     )
 
@@ -82,17 +151,17 @@ def restore_window_id(win_id: int, target_ws: dict, min_ws: dict):
         "--window-id",
         win_id_str,
         "--focus",
-        "true",
+        "true" if focus_win else "false",
         dest,
     )
-    # Explicitly focus & raise the restored window ON TOP of any existing floating windows!
-    niri_action("focus-window", "--id", win_id_str)
-
-    def _refocus_on_top():
-        time.sleep(0.08)
+    if focus_win:
         niri_action("focus-window", "--id", win_id_str)
 
-    threading.Thread(target=_refocus_on_top, daemon=True).start()
+        def _refocus_on_top():
+            time.sleep(0.08)
+            niri_action("focus-window", "--id", win_id_str)
+
+        threading.Thread(target=_refocus_on_top, daemon=True).start()
 
     origins = load_json_file(ORIGIN_FILE)
     if win_id_str in origins:
@@ -100,40 +169,26 @@ def restore_window_id(win_id: int, target_ws: dict, min_ws: dict):
         save_json_file(ORIGIN_FILE, origins)
 
 
-def hide_window():
-    win = niri_json("focused-window")
-    if not win:
-        return
-
-    workspaces = niri_json("workspaces")
+def hide_window_obj(win: dict, workspaces: list[dict], origins: dict) -> bool:
     cur_ws = next((w for w in workspaces if w.get("id") == win.get("workspace_id")), None)
     if not cur_ws:
         cur_ws = next((w for w in workspaces if w.get("is_focused")), None)
     if not cur_ws:
-        return
+        return False
 
-    if cur_ws.get("name") in MIN_WS_NAMES:
-        return
+    if is_min_ws_name(cur_ws.get("name")):
+        return False
 
-    output = cur_ws.get("output")
+    output = cur_ws.get("output") or "HDMI-A-2"
     min_ws_name = get_min_ws_name_for_output(output)
-    min_ws = next((w for w in workspaces if w.get("name") == min_ws_name), None)
+    _ensure_min_workspace_exists(workspaces, output, min_ws_name)
 
-    if min_ws is None:
-        same_out = [w for w in workspaces if w.get("output") == output]
-        target_ws = max(same_out, key=lambda w: w.get("idx", 0))
-        if target_ws.get("id") == cur_ws.get("id"):
-            return
-        niri_action("set-workspace-name", "--workspace", str(target_ws["idx"]), min_ws_name)
-
-    origins = load_json_file(ORIGIN_FILE)
     origins[str(win["id"])] = {
         "output": output,
         "name": cur_ws.get("name") or get_default_ws_name_for_output(output),
         "idx": cur_ws.get("idx"),
         "hidden_at": time.time(),
     }
-    save_json_file(ORIGIN_FILE, origins)
 
     niri_action(
         "move-window-to-workspace",
@@ -143,15 +198,28 @@ def hide_window():
         "false",
         min_ws_name,
     )
+    return True
 
 
-def restore_window():
+def hide_window():
+    """Minimize the currently focused window (like clicking '-' in Windows 11)."""
+    win = niri_json("focused-window")
+    if not win:
+        return
+    workspaces = niri_json("workspaces")
+    origins = load_json_file(ORIGIN_FILE)
+    if hide_window_obj(win, workspaces, origins):
+        save_json_file(ORIGIN_FILE, origins)
+
+
+def restore_window(pick: bool = False):
+    """Restore the most recently minimized window (LIFO), or show a picker if `pick=True`."""
     workspaces = niri_json("workspaces")
     cur_ws = next((w for w in workspaces if w.get("is_focused")), None)
     if not cur_ws:
         return
 
-    min_ws_ids = {w["id"]: w for w in workspaces if w.get("name") in MIN_WS_NAMES}
+    min_ws_ids = {w["id"]: w for w in workspaces if is_min_ws_name(w.get("name"))}
     if not min_ws_ids:
         return
 
@@ -160,7 +228,14 @@ def restore_window():
     if not min_wins:
         return
 
-    if len(min_wins) == 1:
+    origins = load_json_file(ORIGIN_FILE)
+    # Sort most recently minimized first (Windows LIFO restore feel)
+    min_wins.sort(
+        key=lambda w: float((origins.get(str(w["id"])) or {}).get("hidden_at", 0.0)),
+        reverse=True,
+    )
+
+    if len(min_wins) == 1 or not pick:
         target = min_wins[0]
     else:
         lines = []
@@ -170,7 +245,7 @@ def restore_window():
             lines.append(f"{app} — {title}  [#{w['id']}]")
 
         proc = subprocess.run(
-            ["noctalia", "dmenu", "-p", "Restaurar ventana"],
+            ["noctalia", "dmenu", "-p", "Ventanas minimizadas"],
             input="\n".join(lines) + "\n",
             text=True,
             capture_output=True,
@@ -188,13 +263,152 @@ def restore_window():
             return
 
     min_ws = min_ws_ids[target["workspace_id"]]
-    origins = load_json_file(ORIGIN_FILE)
     target_ws = origins.get(str(target["id"])) or {
         "name": get_default_ws_name_for_output(min_ws.get("output")),
         "output": min_ws.get("output"),
         "idx": 1,
     }
-    restore_window_id(target["id"], target_ws, min_ws)
+    restore_window_id(target["id"], target_ws, min_ws, focus_win=True)
+
+
+def show_desktop():
+    """Exact Windows 11 Show Desktop (Win+D / bottom-right corner):
+    Minimizes ALL visible windows on the active monitor; press again to restore ALL of them!
+    """
+    workspaces = niri_json("workspaces")
+    cur_ws = next((w for w in workspaces if w.get("is_focused")), None)
+    if not cur_ws:
+        cur_ws = next((w for w in workspaces if w.get("is_active")), None)
+    if not cur_ws:
+        return
+
+    output = cur_ws.get("output") or "HDMI-A-2"
+    windows = niri_json("windows")
+    normal_ws_ids = {
+        w["id"]
+        for w in workspaces
+        if w.get("output") == output and not is_min_ws_name(w.get("name")) and w.get("is_active")
+    }
+    visible_wins = [w for w in windows if w.get("workspace_id") in normal_ws_ids]
+
+    sd_state = load_json_file(SHOW_DESKTOP_FILE)
+
+    if visible_wins:
+        focused = next((w["id"] for w in visible_wins if w.get("is_focused")), visible_wins[0]["id"])
+        origins = load_json_file(ORIGIN_FILE)
+        hidden_ids = []
+        for w in visible_wins:
+            if hide_window_obj(w, workspaces, origins):
+                hidden_ids.append(w["id"])
+        save_json_file(ORIGIN_FILE, origins)
+        sd_state[output] = {
+            "ids": hidden_ids,
+            "focused_id": focused,
+            "ws_name": cur_ws.get("name") or get_default_ws_name_for_output(output),
+            "at": time.time(),
+        }
+        save_json_file(SHOW_DESKTOP_FILE, sd_state)
+        return
+
+    # No visible windows -> restore the previously hidden Show Desktop batch!
+    saved = sd_state.pop(output, None)
+    save_json_file(SHOW_DESKTOP_FILE, sd_state)
+    min_ws_ids = {w["id"]: w for w in workspaces if is_min_ws_name(w.get("name")) and w.get("output") == output}
+    if not min_ws_ids:
+        return
+
+    win_by_id = {w["id"]: w for w in windows if w.get("workspace_id") in min_ws_ids}
+    if not win_by_id:
+        return
+
+    origins = load_json_file(ORIGIN_FILE)
+    if saved and saved.get("ids"):
+        ids_to_restore = [wid for wid in saved["ids"] if wid in win_by_id]
+        top_id = saved.get("focused_id")
+    else:
+        ids_to_restore = list(win_by_id.keys())
+        top_id = ids_to_restore[-1] if ids_to_restore else None
+
+    for wid in ids_to_restore:
+        w = win_by_id[wid]
+        min_ws = min_ws_ids[w["workspace_id"]]
+        target_ws = origins.get(str(wid)) or {
+            "name": get_default_ws_name_for_output(output),
+            "output": output,
+        }
+        restore_window_id(wid, target_ws, min_ws, focus_win=(wid == top_id))
+
+    if top_id and top_id in win_by_id:
+        niri_action("focus-window", "--id", str(top_id))
+
+
+def minimize_all():
+    """Minimize all visible windows on the active monitor (Windows 11 Win+M)."""
+    workspaces = niri_json("workspaces")
+    cur_ws = next((w for w in workspaces if w.get("is_focused")), None)
+    if not cur_ws:
+        return
+    output = cur_ws.get("output") or "HDMI-A-2"
+    windows = niri_json("windows")
+    normal_ws_ids = {
+        w["id"]
+        for w in workspaces
+        if w.get("output") == output and not is_min_ws_name(w.get("name")) and w.get("is_active")
+    }
+    origins = load_json_file(ORIGIN_FILE)
+    for w in windows:
+        if w.get("workspace_id") in normal_ws_ids:
+            hide_window_obj(w, workspaces, origins)
+    save_json_file(ORIGIN_FILE, origins)
+
+
+def restore_all():
+    """Restore all minimized windows on the active monitor (Windows 11 Win+Shift+M)."""
+    workspaces = niri_json("workspaces")
+    cur_ws = next((w for w in workspaces if w.get("is_focused")), None)
+    output = (cur_ws.get("output") if cur_ws else None) or "HDMI-A-2"
+    min_ws_ids = {w["id"]: w for w in workspaces if is_min_ws_name(w.get("name")) and w.get("output") == output}
+    if not min_ws_ids:
+        return
+    windows = niri_json("windows")
+    origins = load_json_file(ORIGIN_FILE)
+    restored = [w for w in windows if w.get("workspace_id") in min_ws_ids]
+    for i, w in enumerate(restored):
+        min_ws = min_ws_ids[w["workspace_id"]]
+        target_ws = origins.get(str(w["id"])) or {
+            "name": get_default_ws_name_for_output(output),
+            "output": output,
+        }
+        restore_window_id(w["id"], target_ws, min_ws, focus_win=(i == len(restored) - 1))
+
+
+def win_down():
+    """Exact Windows 11 Win+Down: exit fullscreen -> unmaximize -> minimize."""
+    win = niri_json("focused-window")
+    if not win:
+        return
+    workspaces = niri_json("workspaces")
+    ws = next((w for w in workspaces if w.get("id") == win.get("workspace_id")), None)
+    output = (ws.get("output") if ws else None) or "HDMI-A-2"
+
+    if _is_window_fullscreen(win, output):
+        toggle_fullscreen()
+    elif _is_window_maximized(win, output):
+        toggle_max()
+    else:
+        hide_window()
+
+
+def win_up():
+    """Exact Windows 11 Win+Up: maximize focused floating window."""
+    win = niri_json("focused-window")
+    if not win:
+        return
+    workspaces = niri_json("workspaces")
+    ws = next((w for w in workspaces if w.get("id") == win.get("workspace_id")), None)
+    output = (ws.get("output") if ws else None) or "HDMI-A-2"
+    if not _is_window_maximized(win, output):
+        toggle_max()
 
 
 def toggle_max():
@@ -255,7 +469,7 @@ def toggle_fullscreen():
 
 
 def run_daemon():
-    """Listen to Niri event-stream; handle Dock auto-restore and keep maximized non-fullscreen windows floating."""
+    """Listen to Niri event-stream; handle Taskbar click auto-restore and keep maximized windows floating."""
     while True:
         proc = subprocess.Popen(
             ["niri", "msg", "--json", "event-stream"],
@@ -273,14 +487,13 @@ def run_daemon():
         recent_float_fix: dict[int, float] = {}
 
         def bring_window_to_front(w: dict):
-            """Force a window (whether newly opened or urgent) onto its normal workspace, floating, and ON TOP."""
             wid = w["id"]
             wid_str = str(wid)
             title = (w.get("title") or "").lower()
             if "notificationtoasts_" in title:
                 return
             ws = workspaces.get(w.get("workspace_id"))
-            if ws and ws.get("name") in MIN_WS_NAMES:
+            if ws and is_min_ws_name(ws.get("name")):
                 out = ws.get("output") or "HDMI-A-2"
                 origins = load_json_file(ORIGIN_FILE)
                 origin = origins.get(wid_str)
@@ -309,21 +522,7 @@ def run_daemon():
                 return True
             ws = workspaces.get(w.get("workspace_id"))
             output = (ws.get("output") if ws else "") or "HDMI-A-2"
-            layout = w.get("layout") or {}
-            # Check BOTH tile_size and window_size strictly against THAT monitor's full height
-            # LG HDMI-A-2: 1920x1080 (maximized = 1920x1032, fullscreen >= 1910x1068)
-            # Samsung HDMI-A-1 (1.11x): ~1730x973 (maximized = ~1730x925, fullscreen >= 1715x962)
-            for key in ("tile_size", "window_size"):
-                size = layout.get(key) or [0, 0]
-                if len(size) < 2:
-                    continue
-                if output == "HDMI-A-1":
-                    if size[0] >= 1715 and size[1] >= 962:
-                        return True
-                else:
-                    if size[0] >= 1910 and size[1] >= 1068:
-                        return True
-            return False
+            return _is_window_fullscreen(w, output)
 
         def ensure_floating(w: dict):
             if w.get("is_floating", True):
@@ -337,7 +536,6 @@ def run_daemon():
             recent_float_fix[wid] = now
 
             def _do_float():
-                # Brief pause + live re-check so app-initiated fullscreen (F11 / Spotify / YouTube) finishes cleanly
                 time.sleep(0.18)
                 try:
                     live_wins = niri_json("windows")
@@ -363,7 +561,7 @@ def run_daemon():
             if not win:
                 return
             ws = workspaces.get(win.get("workspace_id"))
-            if not ws or ws.get("name") not in MIN_WS_NAMES:
+            if not ws or not is_min_ws_name(ws.get("name")):
                 return
             if not (ws.get("is_active") or ws.get("is_focused")):
                 return
@@ -374,7 +572,7 @@ def run_daemon():
                 return
 
             now = time.monotonic()
-            if now - last_restore_at < 0.6:
+            if now - last_restore_at < 0.45:
                 return
             last_restore_at = now
 
@@ -384,7 +582,7 @@ def run_daemon():
                 or last_normal_by_output.get(out)
                 or {"name": get_default_ws_name_for_output(out), "output": out, "idx": 1}
             )
-            if target_ws.get("name") in MIN_WS_NAMES:
+            if is_min_ws_name(target_ws.get("name")):
                 target_ws = {"name": get_default_ws_name_for_output(out), "output": out, "idx": 1}
 
             restore_window_id(focused_win_id, target_ws, ws)
@@ -402,7 +600,7 @@ def run_daemon():
             if "WorkspacesChanged" in ev:
                 workspaces = {w["id"]: w for w in ev["WorkspacesChanged"]["workspaces"]}
                 for w in workspaces.values():
-                    if w.get("is_active") and w.get("name") not in MIN_WS_NAMES and w.get("output"):
+                    if w.get("is_active") and not is_min_ws_name(w.get("name")) and w.get("output"):
                         last_normal_by_output[w["output"]] = {
                             "name": w.get("name"),
                             "output": w.get("output"),
@@ -422,7 +620,7 @@ def run_daemon():
                         if is_focused:
                             w["is_focused"] = w["id"] == ws_id
                     cur = workspaces[ws_id]
-                    if cur.get("name") not in MIN_WS_NAMES and out:
+                    if not is_min_ws_name(cur.get("name")) and out:
                         last_normal_by_output[out] = {
                             "name": cur.get("name"),
                             "output": out,
@@ -444,9 +642,32 @@ def run_daemon():
                 w = ev["WindowOpenedOrChanged"]["window"]
                 wid = w["id"]
                 is_brand_new = wid not in known_win_ids
-                prev_urgent = windows.get(wid, {}).get("is_urgent", False)
+                prev_win = windows.get(wid) or {}
+                prev_urgent = prev_win.get("is_urgent", False)
+                prev_ws = workspaces.get(prev_win.get("workspace_id"))
+                new_ws = workspaces.get(w.get("workspace_id"))
                 known_win_ids.add(wid)
                 windows[wid] = w
+
+                # Keep ORIGIN_FILE in sync when a window is minimized/restored natively via titlebar '-' button
+                if not is_brand_new and new_ws and prev_ws and prev_ws.get("id") != new_ws.get("id"):
+                    wid_str = str(wid)
+                    if is_min_ws_name(new_ws.get("name")) and not is_min_ws_name(prev_ws.get("name")):
+                        origins = load_json_file(ORIGIN_FILE)
+                        if wid_str not in origins:
+                            origins[wid_str] = {
+                                "name": prev_ws.get("name"),
+                                "output": prev_ws.get("output"),
+                                "idx": prev_ws.get("idx"),
+                                "hidden_at": time.time(),
+                            }
+                            save_json_file(ORIGIN_FILE, origins)
+                    elif not is_min_ws_name(new_ws.get("name")) and is_min_ws_name(prev_ws.get("name")):
+                        origins = load_json_file(ORIGIN_FILE)
+                        if wid_str in origins:
+                            origins.pop(wid_str, None)
+                            save_json_file(ORIGIN_FILE, origins)
+
                 if w.get("is_focused"):
                     focused_win_id = wid
                 elif focused_win_id == wid:
@@ -492,7 +713,19 @@ def main():
     if cmd == "hide":
         hide_window()
     elif cmd == "restore":
-        restore_window()
+        restore_window(pick=False)
+    elif cmd == "restore-pick":
+        restore_window(pick=True)
+    elif cmd == "show-desktop":
+        show_desktop()
+    elif cmd == "minimize-all":
+        minimize_all()
+    elif cmd == "restore-all":
+        restore_all()
+    elif cmd == "win-down":
+        win_down()
+    elif cmd == "win-up":
+        win_up()
     elif cmd == "daemon":
         run_daemon()
     elif cmd == "toggle-max":

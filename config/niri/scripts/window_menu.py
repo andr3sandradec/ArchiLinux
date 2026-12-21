@@ -40,21 +40,21 @@ window.menu-backdrop, window.menu-backdrop.background {
     box-shadow: none;
 }
 .menu-card {
-    background-color: #08080c;
+    background-color: rgba(44, 44, 44, 0.96);
     color: #ffffff;
-    border: 1px solid #dc143c;
-    border-radius: 14px;
-    padding: 8px;
-    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    border-radius: 8px;
+    padding: 6px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.58);
 }
 .win-hdr {
     font-size: 13px;
-    font-weight: 700;
-    color: #ff2e55;
+    font-weight: 600;
+    color: #60cdff;
     padding: 4px 8px;
 }
 separator.menu-sep {
-    background-color: rgba(220, 20, 60, 0.35);
+    background-color: rgba(255, 255, 255, 0.09);
     min-height: 1px;
     margin-top: 3px;
     margin-bottom: 3px;
@@ -62,18 +62,18 @@ separator.menu-sep {
 button.act-btn {
     background: transparent;
     border: none;
-    border-radius: 8px;
+    border-radius: 5px;
     color: #ffffff;
     padding: 7px 12px;
     font-size: 13px;
-    font-weight: 500;
+    font-weight: 400;
 }
 button.act-btn:hover {
-    background-color: rgba(220, 20, 60, 0.36);
+    background-color: rgba(255, 255, 255, 0.08);
     color: #ffffff;
 }
 button.act-danger:hover {
-    background-color: #dc143c;
+    background-color: #c42b1c;
     color: #ffffff;
 }
 """

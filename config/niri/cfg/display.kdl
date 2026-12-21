@@ -19,7 +19,7 @@ workspace "main" {
     open-on-output "HDMI-A-2"
 }
 
-workspace "minimized-lg" {
+workspace "noctalia-minimize-HDMI-A-2" {
     open-on-output "HDMI-A-2"
 }
 
@@ -27,6 +27,6 @@ workspace "side" {
     open-on-output "HDMI-A-1"
 }
 
-workspace "minimized-side" {
+workspace "noctalia-minimize-HDMI-A-1" {
     open-on-output "HDMI-A-1"
 }

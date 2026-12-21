@@ -20,39 +20,40 @@ SETTINGS_TOML = os.path.expanduser("~/.local/state/noctalia/settings.toml")
 
 CSS = b"""
 window {
-    background-color: #0b0b0f;
+    background-color: #202020;
     color: #ffffff;
 }
 .title-lbl {
     font-size: 18px;
-    font-weight: 700;
-    color: #ff2e55;
+    font-weight: 600;
+    color: #60cdff;
 }
 .section-lbl {
     font-size: 13px;
-    font-weight: 600;
-    color: #e5e5ef;
+    font-weight: 500;
+    color: #f0f0f0;
 }
 button.apply-btn {
-    background-color: #dc143c;
-    color: #ffffff;
-    font-weight: 700;
-    border-radius: 10px;
+    background-color: #60cdff;
+    color: #000000;
+    font-weight: 600;
+    border-radius: 6px;
     padding: 8px 20px;
 }
 button.apply-btn:hover {
-    background-color: #ff1e4d;
+    background-color: #4cc2ff;
 }
 button.preset-btn {
-    background-color: #171720;
-    border: 1px solid rgba(220, 20, 60, 0.45);
-    border-radius: 8px;
+    background-color: #2b2b2b;
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    border-radius: 6px;
     color: #ffffff;
     padding: 4px 10px;
     font-size: 12px;
 }
 button.preset-btn:hover {
-    background-color: rgba(220, 20, 60, 0.35);
+    background-color: #363636;
+    border-color: rgba(96, 205, 255, 0.55);
 }
 """
 
@@ -307,10 +308,10 @@ class LyricsEditorApp(Gtk.Application):
         # Quick red presets
         preset_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         presets = [
+            ("Windows 11 Azul", "#ffffff", "#60cdff", "#383838"),
+            ("Celeste Fluent", "#e8f6ff", "#4cc2ff", "#60cdff"),
+            ("Blanco Puro", "#b0b0b8", "#ffffff", "#383838"),
             ("Carmesí", "#ffffff", "#dc143c", "#dc143c"),
-            ("Rojo Golosa", "#ffffff", "#ff0044", "#ff0044"),
-            ("Rojo Sangre", "#f0e6e8", "#b30021", "#b30021"),
-            ("Blanco Puro", "#b0b0b8", "#ffffff", "#dc143c"),
         ]
         for pname, c1, c2, c3 in presets:
             b = Gtk.Button(label=pname)

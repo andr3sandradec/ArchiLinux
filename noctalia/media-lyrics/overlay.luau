@@ -202,7 +202,7 @@ local function activeRow(s, idx, pos, n)
   if not okS then scream = false end
   local text = rawText
   local fontSize = FONT_ACTIVE
-  local fillCol = "#dc143c"
+  local fillCol = "#60cdff"
 
   if scream then
     text = text:upper()
@@ -211,7 +211,7 @@ local function activeRow(s, idx, pos, n)
       text = stretched
     end
     fontSize = FONT_ACTIVE + 2
-    fillCol = "#ff003c"
+    fillCol = "#99ebff"
   end
 
   local hasFill = false
@@ -292,13 +292,13 @@ local function renderImpl()
     height = isScream and 44 or 40,
     padding = 6,
     gap = 8,
-    fill = "#000000",
-    radius = 22,
-    border = isScream and "#ff003c" or "#dc143c",
+    fill = "surface_container/0.88",
+    radius = 20,
+    border = isScream and "#60cdff" or "#383838",
     borderWidth = isScream and 2 or 1,
   }, {
     ui.box({ key = "padL", width = 10, height = 1 }),
-    ui.glyph({ key = "noteIcon", name = isScream and "flame" or "music", size = 15, color = isScream and "#ff003c" or "#dc143c" }),
+    ui.glyph({ key = "noteIcon", name = isScream and "flame" or "music", size = 15, color = isScream and "#99ebff" or "#60cdff" }),
     islandBody,
     ui.box({ key = "padR", width = 10, height = 1 }),
   })

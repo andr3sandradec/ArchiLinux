@@ -47,6 +47,7 @@ POSITIONS_FILE = os.path.expanduser("~/.config/niri/scripts/desktop_positions.js
 PREFS_FILE = os.path.expanduser("~/.config/niri/scripts/desktop_prefs.json")
 WALLPAPER_PICKER = os.path.expanduser("~/.config/niri/scripts/wallpaper_picker.py")
 LYRICS_EDITOR = os.path.expanduser("~/.config/niri/scripts/lyrics_editor.py")
+TV_LYRICS_RADAR = "/home/andresa/.gemini/antigravity/scratch/tv-lyrics-radar/run.sh"
 APP_TO_DESKTOP = os.path.expanduser("~/.config/niri/scripts/app_to_desktop.py")
 NOTIF_CUSTOMIZER = os.path.expanduser("~/.config/niri/scripts/notif_customizer.py")
 SETTINGS_APP = os.path.expanduser("~/.config/niri/scripts/settings_app.py")
@@ -93,27 +94,27 @@ window.desktop-surface, window.desktop-surface.background {
 }
 .desktop-icon-box {
     background-color: transparent;
-    border-radius: 12px;
+    border-radius: 6px;
     border: 1px solid transparent;
     padding: 5px;
     transition: background-color 140ms ease-out, border-color 140ms ease-out;
 }
 .desktop-icon-wrap:hover .desktop-icon-box {
-    background-color: rgba(220, 20, 60, 0.22);
-    border: 1px solid rgba(220, 20, 60, 0.65);
+    background-color: rgba(255, 255, 255, 0.10);
+    border: 1px solid rgba(255, 255, 255, 0.14);
 }
 .desktop-icon-box.selected {
-    background-color: rgba(220, 20, 60, 0.36);
-    border: 1px solid #dc143c;
+    background-color: rgba(96, 205, 255, 0.22);
+    border: 1px solid rgba(96, 205, 255, 0.72);
 }
 .desktop-icon-box.dragging {
-    background-color: rgba(220, 20, 60, 0.50);
-    border: 1px solid #ff2e4c;
-    opacity: 0.90;
+    background-color: rgba(96, 205, 255, 0.34);
+    border: 1px solid #60cdff;
+    opacity: 0.92;
 }
 .desktop-label {
     color: #ffffff;
-    font-weight: 600;
+    font-weight: 500;
     text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95), 0 0 6px rgba(0, 0, 0, 0.85);
 }
 .desktop-label-small { font-size: 10px; }
@@ -121,14 +122,15 @@ window.desktop-surface, window.desktop-surface.background {
 .desktop-label-large { font-size: 12px; }
 
 popover.desktop-menu contents {
-    background-color: #08080b;
-    border: 1px solid #dc143c;
-    border-radius: 14px;
-    padding: 6px;
+    background-color: rgba(44, 44, 44, 0.96);
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    border-radius: 8px;
+    padding: 5px;
     color: #ffffff;
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.58);
 }
 separator.ctx-sep {
-    background-color: rgba(220, 20, 60, 0.35);
+    background-color: rgba(255, 255, 255, 0.09);
     min-height: 1px;
     margin-top: 4px;
     margin-bottom: 4px;
@@ -136,48 +138,48 @@ separator.ctx-sep {
 button.ctx-item {
     background: transparent;
     border: none;
-    border-radius: 8px;
+    border-radius: 5px;
     color: #ffffff;
     padding: 7px 14px;
     font-size: 13px;
-    font-weight: 500;
+    font-weight: 400;
 }
 button.ctx-item:hover {
-    background-color: rgba(220, 20, 60, 0.38);
+    background-color: rgba(255, 255, 255, 0.08);
     color: #ffffff;
 }
 button.ctx-back {
-    background-color: rgba(220, 20, 60, 0.16);
+    background-color: rgba(96, 205, 255, 0.14);
     border: none;
-    border-radius: 8px;
-    color: #ff4d6d;
+    border-radius: 5px;
+    color: #60cdff;
     padding: 6px 12px;
     font-size: 12px;
-    font-weight: 700;
+    font-weight: 600;
 }
 button.ctx-back:hover {
-    background-color: rgba(220, 20, 60, 0.35);
+    background-color: rgba(96, 205, 255, 0.25);
     color: #ffffff;
 }
 button.ctx-danger:hover {
-    background-color: #dc143c;
+    background-color: #c42b1c;
     color: #ffffff;
 }
 window.input-dialog {
-    background-color: #0c0c10;
+    background-color: #202020;
     color: #ffffff;
-    border: 1px solid #dc143c;
-    border-radius: 14px;
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    border-radius: 8px;
 }
 button.crimson-btn {
-    background-color: #dc143c;
-    color: #ffffff;
-    border-radius: 8px;
+    background-color: #60cdff;
+    color: #000000;
+    border-radius: 5px;
     padding: 6px 16px;
-    font-weight: 700;
+    font-weight: 600;
 }
 button.crimson-btn:hover {
-    background-color: #ff1e4d;
+    background-color: #4cc2ff;
 }
 """
 
@@ -434,7 +436,7 @@ class DesktopIconsApp(Gtk.Application):
         Gtk.StyleContext.add_provider_for_display(
             Gdk.Display.get_default(),
             provider,
-            Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION,
+            Gtk.STYLE_PROVIDER_PRIORITY_USER + 1,
         )
 
         win = Gtk.Window(application=self)
@@ -661,9 +663,9 @@ class DesktopIconsApp(Gtk.Application):
         if rw < 2 and rh < 2:
             return
         cr.rectangle(x1, y1, rw, rh)
-        cr.set_source_rgba(0.86, 0.08, 0.24, 0.24)
+        cr.set_source_rgba(0.38, 0.80, 1.0, 0.22)
         cr.fill_preserve()
-        cr.set_source_rgba(1.0, 0.22, 0.38, 0.95)
+        cr.set_source_rgba(0.38, 0.80, 1.0, 0.92)
         cr.set_line_width(1.8)
         cr.stroke()
 
@@ -713,15 +715,15 @@ class DesktopIconsApp(Gtk.Application):
 
                 rounded_rect(rx, ry, rw, rh, rr)
                 if is_target:
-                    cr.set_source_rgba(0.86, 0.08, 0.24, 0.34)
+                    cr.set_source_rgba(0.38, 0.80, 1.0, 0.28)
                     cr.fill_preserve()
-                    cr.set_source_rgba(1.0, 0.18, 0.36, 0.96)
-                    cr.set_line_width(2.2)
+                    cr.set_source_rgba(0.38, 0.80, 1.0, 0.95)
+                    cr.set_line_width(2.0)
                     cr.stroke()
                 else:
-                    cr.set_source_rgba(0.86, 0.08, 0.24, 0.14 * p)
+                    cr.set_source_rgba(0.38, 0.80, 1.0, 0.12 * p)
                     cr.fill_preserve()
-                    cr.set_source_rgba(0.95, 0.14, 0.30, 0.72 * p)
+                    cr.set_source_rgba(0.38, 0.80, 1.0, 0.65 * p)
                     cr.set_line_width(1.0 + 0.8 * p)
                     cr.stroke()
 
@@ -1197,6 +1199,8 @@ class DesktopIconsApp(Gtk.Application):
                 ("➕  Nuevo  ▸", "new", False),
                 ("📲  Añadir aplicación al escritorio...", lambda: subprocess.Popen(["python3", APP_TO_DESKTOP], start_new_session=True), False),
                 None,
+                ("🎙️  TV Lyrics Radar (Letras por micrófono)", lambda: subprocess.Popen([TV_LYRICS_RADAR], start_new_session=True), False),
+                ("📂  Explorador de archivos", lambda: subprocess.Popen(["nautilus"], start_new_session=True), False),
                 ("🖥️  Configuración de pantalla", open_display_cfg, False),
                 ("⚙️  Configuración del sistema", lambda: subprocess.Popen(["python3", SETTINGS_APP], start_new_session=True), False),
                 ("🎨  Personalizar  ▸", "personalize", False),
@@ -1229,6 +1233,7 @@ class DesktopIconsApp(Gtk.Application):
                 ("📦  Carpeta comprimida (.zip)", lambda: make_new_item("Nuevo archivo ZIP", "Archivo.zip", ".zip", create_zip), False),
             ],
             "personalize": [
+                ("🪟  Fondo oficial Windows 11 Bloom", lambda: subprocess.Popen(["sh", "-c", "pkill -f linux-wallpaperengine; noctalia msg wallpaper-set /home/andresa/Imágenes/Wallpapers/win11-bloom-dark.png"], start_new_session=True), False),
                 ("🎬  Fondos animados (Wallpaper Engine)", lambda: subprocess.Popen(["python3", WALLPAPER_PICKER], start_new_session=True), False),
                 ("🔄  Refrescar fondo animado actual", lambda: subprocess.Popen(["python3", WALLPAPER_PICKER, "apply"], start_new_session=True), False),
                 ("🖼️  Fondos estáticos (Noctalia)", lambda: subprocess.Popen(["noctalia", "msg", "panel-toggle", "wallpaper"], start_new_session=True), False),
